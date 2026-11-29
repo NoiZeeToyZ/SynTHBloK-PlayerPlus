@@ -121,6 +121,15 @@ struct UiFuzz {
 					if (ui::Menu* mn = dynamic_cast<ui::Menu*>(mc)) found = mn;
 		return found;
 	}
+	void closeMenus() {   // remove every open menu overlay from the scene now (not requestDelete: that waits a frame)
+		std::vector<widget::Widget*> open;
+		for (widget::Widget* c : APP->scene->children)
+			if (dynamic_cast<ui::MenuOverlay*>(c)) open.push_back(c);
+		for (widget::Widget* c : open) { APP->scene->removeChild(c); delete c; }
+		if (!open.empty()) note("UI closed %d open menu(s) before teardown", (int) open.size());
+		menuClicks = 0;
+		if (dragLeft > 0) { APP->event->handleButton(mouse, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE, 0); dragLeft = 0; }   // end a knob drag too
+	}
 	void click(math::Vec p, int button) {
 		APP->event->handleHover(p, p.minus(mouse)); mouse = p;
 		APP->event->handleButton(p, button, GLFW_PRESS, 0);
@@ -326,6 +335,10 @@ static int fuzzOne(plugin::Model* model, int64_t samples, uint64_t seed) {
 		}
 	}
 	if (gUi) {   // teardown like Rack's (catches destructor / use-after-free bugs): the widget deletes its module
+		// close any open context menu first: in Rack a click outside a menu closes it before a module can go away; left
+		// open, its items (ParamLabel::step etc.) read the deleted module = a harness artefact (Nick, Nov 29 2026)
+		ui.closeMenus();
+		APP->window->step();
 		note("UI teardown");
 		APP->scene->rack->removeModule(ui.mw);
 		delete ui.mw;

@@ -660,7 +660,7 @@ struct PlayerDisplay : TransparentWidget {
         if (l1.size() > 24) l1 = l1.substr(0, 21) + "...";
         if (l2.size() > 30) l2 = l2.substr(0, 27) + "...";
 
-        NVGcolor amber = nvgRGBA(255, 200, 100, 255), dim = nvgRGBA(255, 180, 90, 150);
+        NVGcolor amber = nvgRGBA(255, 200, 100, 255), dim = nvgRGBA(255, 180, 90, 190);   // polish Nov 29 2026: 4.4 -> 6.5:1
         nvgFontSize(a.vg, 10.f); nvgFillColor(a.vg, amber); nvgText(a.vg, 4, 4, l1.c_str(), nullptr);
         nvgFontSize(a.vg, 8.f);  nvgFillColor(a.vg, dim);   nvgText(a.vg, 4, 17, l2.c_str(), nullptr);
 
@@ -709,7 +709,7 @@ struct PlayerDisplay : TransparentWidget {
             }
             if (!used) {
                 char em[24]; snprintf(em, sizeof em, "%02d %s", l + 1, l == hoverLane ? "CLICK TO LOAD" : "---");
-                nvgFillColor(a.vg, l == hoverLane ? dim : nvgRGBA(110, 70, 25, 150));
+                nvgFillColor(a.vg, l == hoverLane ? dim : nvgRGBA(255, 180, 90, 155));   // empty row 1.6 -> 4.6:1
                 nvgText(a.vg, x + 8, y + 0.5f, em, nullptr);
             }
             if (used) {
@@ -717,7 +717,7 @@ struct PlayerDisplay : TransparentWidget {
                 char num[8]; snprintf(num, sizeof num, "%02d ", l + 1);
                 std::string t = std::string(num) + nm;
                 if (t.size() > 14) t = t.substr(0, 13) + ".";
-                nvgFillColor(a.vg, mu ? nvgRGBA(255, 110, 90, 140) : on ? amber : dim);
+                nvgFillColor(a.vg, mu ? nvgRGBA(255, 110, 90, 200) : on ? amber : dim);
                 nvgText(a.vg, x + 8, y + 0.5f, t.c_str(), nullptr);
             }
         }
@@ -820,10 +820,9 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
         setPanel(APP->window->loadSvg(asset::plugin(pluginInstance, "res/SynTHBloKPlayer.svg")));
         using namespace rack::componentlibrary;
 
-        addChild(createWidgetCentered<SocketScrew>(mm2px(Vec(3.5f, 3.5f))));
-        addChild(createWidgetCentered<SocketScrew>(mm2px(Vec(138.74f, 3.5f))));
-        addChild(createWidgetCentered<SocketScrew>(mm2px(Vec(3.5f, 125.0f))));
-        addChild(createWidgetCentered<SocketScrew>(mm2px(Vec(138.74f, 125.0f))));
+        // Panel polish (Nov 29 2026): VCV screw spots + NoiZee ToYz lettering on the bottom rail
+        addStdScrews(this);
+        addNztFooter(this);
 
         auto* disp = new PlayerDisplay();
         disp->module = module;
@@ -833,19 +832,19 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
 
         auto* bl = new PlayerButton();
         bl->label = "LOAD"; bl->fs = 8.f;
-        bl->box.pos = mm2px(Vec(4.f, 55.f)); bl->box.size = mm2px(Vec(14.f, 5.2f));
+        bl->box.pos = mm2px(Vec(4.f, 55.f)); bl->box.size = mm2px(Vec(12.f, 5.2f));   // polish Nov 29 2026: 4 buttons on one row
         bl->onClick = [=]() { if (module) playerLoadDialog(module); };
         addChild(bl);
 
         auto* bc = new PlayerButton();
         bc->label = "CLEAR"; bc->fs = 8.f;
-        bc->box.pos = mm2px(Vec(4.f, 60.9f)); bc->box.size = mm2px(Vec(14.f, 4.4f));
+        bc->box.pos = mm2px(Vec(44.96f, 55.f)); bc->box.size = mm2px(Vec(12.f, 5.2f));
         bc->onClick = [=]() { if (module) module->clearFile(); };
         addChild(bc);
 
         auto* bw = new PlayerButton();
         bw->label = "WATCH"; bw->fs = 8.f;
-        bw->box.pos = mm2px(Vec(19.5f, 55.f)); bw->box.size = mm2px(Vec(14.f, 5.2f));
+        bw->box.pos = mm2px(Vec(17.f, 55.f)); bw->box.size = mm2px(Vec(12.f, 5.2f));
         bw->onClick = [=]() {
             if (!module) return;
             bool watching; { std::lock_guard<std::mutex> g(module->mu); watching = !module->watchDir.empty(); }
@@ -859,7 +858,7 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
         // clipboard text as a program). Files can also be dragged onto the module (onPathDrop).
         auto* bp = new PlayerButton();
         bp->fs = 6.5f;
-        bp->box.pos = mm2px(Vec(35.f, 55.f)); bp->box.size = mm2px(Vec(21.96f, 5.2f));
+        bp->box.pos = mm2px(Vec(30.f, 55.f)); bp->box.size = mm2px(Vec(13.96f, 5.2f));
         bp->label = "OPEN MIDI";
         bp->onClick = [=]() { if (module) playerLoadDialog(module); };
         addChild(bp);
