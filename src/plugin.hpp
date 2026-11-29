@@ -13,6 +13,35 @@ extern Plugin* pluginInstance;
 struct SocketScrew : app::SvgScrew {
     SocketScrew() { setSvg(Svg::load(asset::plugin(pluginInstance, "res/SocketScrewBlack.svg"))); }
 };
+// (polish pass, Nov 29 2026, Nick: "VCV standard spot") The four screws where VCV's own modules put them
+// (Fundamental / helper.py): 1 HP in from each side, on the top and bottom rail. Centres 7.62 mm from the
+// sides, 2.54 mm from the top and bottom. Call after setPanel() (needs box.size).
+inline void addStdScrews(app::ModuleWidget* mw) {
+    const float W = mw->box.size.x;
+    mw->addChild(createWidget<SocketScrew>(Vec(RACK_GRID_WIDTH, 0)));
+    mw->addChild(createWidget<SocketScrew>(Vec(W - 2 * RACK_GRID_WIDTH, 0)));
+    mw->addChild(createWidget<SocketScrew>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+    mw->addChild(createWidget<SocketScrew>(Vec(W - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+}
+// (Nick, Nov 29 2026) The NoiZee ToYz lettering (res/NztLettering.svg, 2.3 mm tall, ~20 mm wide) on the bottom rail,
+// centred, level with the bottom screws' centres. Replaces the small grey "NoiZee ToyZ" footer text. After setPanel().
+inline void addNztFooter(app::ModuleWidget* mw) {
+    widget::SvgWidget* w = createWidget<widget::SvgWidget>(Vec(0, 0));
+    w->setSvg(APP->window->loadSvg(asset::plugin(pluginInstance, "res/NztLettering.svg")));
+    w->box.pos = Vec(std::round((mw->box.size.x - w->box.size.x) * 0.5f), RACK_GRID_HEIGHT - RACK_GRID_WIDTH * 0.5f - w->box.size.y * 0.5f);
+    mw->addChild(w);
+}
+// The same lettering drawn straight into a face that draws itself (DREAM LAB), centred on width W.
+inline void drawNztFooter(NVGcontext* vg, float W) {
+    static std::shared_ptr<window::Svg> sv;
+    if (!sv) sv = window::Svg::load(asset::plugin(pluginInstance, "res/NztLettering.svg"));
+    if (!sv || !sv->handle) return;
+    math::Vec s = sv->getSize();
+    nvgSave(vg);
+    nvgTranslate(vg, std::round((W - s.x) * 0.5f), RACK_GRID_HEIGHT - RACK_GRID_WIDTH * 0.5f - s.y * 0.5f);
+    window::svgDraw(vg, sv->handle);
+    nvgRestore(vg);
+}
 
 extern Model* modelSynTHBloK;
 extern Model* modelSynTHBloKBackdrop;
@@ -118,3 +147,8 @@ struct SynTHBloKInternalBus {
     float R[6];
 };
 
+
+// NoiZee ToyZ DEMO build (demo/NoiZeeToyZDemo, -DNZT_DEMO): wraps every module with random mutes + no saving
+#ifdef NZT_DEMO
+#include "DemoLimit.hpp"
+#endif

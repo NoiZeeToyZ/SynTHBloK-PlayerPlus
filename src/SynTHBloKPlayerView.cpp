@@ -215,7 +215,7 @@ struct PlayerViewDisplay : TransparentWidget {
         for (int l = 0; l < 16; l++) if (lanes[l].has && !(hidden & (1u << l))) vis.push_back(l);
         if (vis.empty()) {
             text(a, W * 0.5f, H * 0.5f, lk ? "NO MIDI LOADED  -  LOAD A FILE IN THE PLAYER" : "DOCK ME TO THE RIGHT OF THE PLAYER", 11.f,
-                 nvgRGBA(255, 190, 90, 150), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+                 nvgRGBA(255, 190, 90, 190), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
             return;
         }
         float gx = 16.f, rx = gx + 3.f, rw = W - rx - PAD;
@@ -319,11 +319,11 @@ struct PlayerViewDisplay : TransparentWidget {
         nvgBeginPath(a.vg); nvgMoveTo(a.vg, phx, top); nvgLineTo(a.vg, phx, top + avail);
         nvgStrokeWidth(a.vg, 1.2f); nvgStrokeColor(a.vg, nvgRGBA(255, 226, 170, 230)); nvgStroke(a.vg);
         char zb[16]; snprintf(zb, sizeof zb, "%d BARS", (int) ZB[md]);
-        text(a, W - PAD - 2.f, top + 2.f, zb, 7.f, nvgRGBA(255, 190, 90, 150), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+        text(a, W - PAD - 2.f, top + 2.f, zb, 7.f, nvgRGBA(255, 190, 90, 190), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
     }
 
     void drawInfo(const DrawArgs& a, PlayerLink* lk, float W, float H) {
-        NVGcolor amb = nvgRGBA(255, 190, 90, 255), dim = nvgRGBA(255, 190, 90, 130);
+        NVGcolor amb = nvgRGBA(255, 190, 90, 255), dim = nvgRGBA(255, 190, 90, 190);   // polish: 4.0 -> 6.9:1
         std::string lab = lk && !label.empty() ? label : "NO FILE";
         if (lab.size() > 44) lab = lab.substr(0, 43) + "~";
         text(a, PAD + 2.f, 3.f, lab, 11.f, amb, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
@@ -414,15 +414,15 @@ struct PlayerViewDisplay : TransparentWidget {
             nvgStroke(a.vg);
             if (!used) {
                 snprintf(b, sizeof b, "%02d", l + 1);
-                text(a, x + cw * 0.5f, y + ch * 0.5f, b, 9.f, nvgRGBA(255, 190, 90, 40), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+                text(a, x + cw * 0.5f, y + ch * 0.5f, b, 9.f, nvgRGBA(255, 190, 90, 155), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
                 continue;
             }
             snprintf(b, sizeof b, "%02d", l + 1);
-            text(a, x + 4.f, y + 4.f, b, 9.f, mu ? nvgRGBA(255, 90, 70, 255) : hid ? nvgRGBA(255, 190, 90, 90) : laneColor(l, 255), NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+            text(a, x + 4.f, y + 4.f, b, 9.f, mu ? nvgRGBA(255, 90, 70, 255) : hid ? nvgRGBA(255, 190, 90, 155) : laneColor(l, 255), NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
             if (mu) text(a, x + cw - 4.f, y + 4.f, "M", 8.f, nvgRGBA(255, 90, 70, 255), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
             std::string nm = l < (int) names.size() ? names[l] : "";
             if (nm.size() > 8) nm = nm.substr(0, 8);
-            text(a, x + 4.f, y + 15.f, nm, 7.f, mu ? nvgRGBA(255, 110, 90, 110) : nvgRGBA(255, 190, 90, hid ? 60 : 140), NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+            text(a, x + 4.f, y + 15.f, nm, 7.f, mu ? nvgRGBA(255, 110, 90, 200) : nvgRGBA(255, 190, 90, hid ? 155 : 190), NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
         }
     }
 
@@ -577,10 +577,9 @@ struct SynTHBloKPlayerViewWidget : ModuleWidget {
         setPanel(APP->window->loadSvg(asset::plugin(pluginInstance, "res/SynTHBloKPlayerView.svg")));
         using namespace rack::componentlibrary;
 
-        addChild(createWidgetCentered<SocketScrew>(mm2px(Vec(3.5f, 3.5f))));
-        addChild(createWidgetCentered<SocketScrew>(mm2px(Vec(PVL::PANEL_W - 3.5f, 3.5f))));
-        addChild(createWidgetCentered<SocketScrew>(mm2px(Vec(3.5f, 125.f))));
-        addChild(createWidgetCentered<SocketScrew>(mm2px(Vec(PVL::PANEL_W - 3.5f, 125.f))));
+        // Panel polish (Nov 29 2026): VCV screw spots + NoiZee ToYz lettering on the bottom rail
+        addStdScrews(this);
+        addNztFooter(this);
 
         auto* roll = new PlayerViewDisplay();
         roll->module = module; roll->isRoll = true;
@@ -594,6 +593,13 @@ struct SynTHBloKPlayerViewWidget : ModuleWidget {
         info->box.size = mm2px(Vec(PVL::D2[2], PVL::D2[3]));
         addChild(info);
         roll->peer = info;
+    }
+    // Panel polish (Nov 29 2026): the mouse help that was printed on the panel lives here now
+    void appendContextMenu(Menu* menu) override {
+        menu->addChild(new MenuSeparator);
+        menu->addChild(createMenuLabel("Mouse wheel on the roll: zoom"));
+        menu->addChild(createMenuLabel("Track chip: click = mute, shift-click = solo, right-click = hide"));
+        menu->addChild(createMenuLabel("LOOP: drag the bar or tap a length"));
     }
 };
 
