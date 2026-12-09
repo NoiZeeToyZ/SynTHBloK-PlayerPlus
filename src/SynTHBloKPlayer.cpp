@@ -823,6 +823,7 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
         // Panel polish (Nov 29 2026): VCV screw spots + NoiZee ToYz lettering on the bottom rail
         addStdScrews(this);
         addNztFooter(this);
+        addLightSwap(this, "res/SynTHBloKPlayer.svg");   // LIGHT PANEL (Dec 5 2026): the menu's light face
 
         auto* disp = new PlayerDisplay();
         disp->module = module;
@@ -874,7 +875,7 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
             auto* lp = createParamCentered<TL1105>(mm2px(Vec(30.f, y1)), module, SynTHBloKPlayer::LOOP_PARAM);
             lp->momentary = false; addParam(lp);
         }
-        addParam(createParamCentered<Trimpot>(mm2px(Vec(43.f, y1)), module, SynTHBloKPlayer::BPM_PARAM));
+        addParam(createParamCentered<NztGK_T>(mm2px(Vec(43.f, y1)), module, SynTHBloKPlayer::BPM_PARAM));
         {   // tempo readout under the knob; dims the knob while an external clock is in control
             auto* dim = new KnobDimOverlay(); dim->module = module;
             dim->box.size = mm2px(Vec(7.2f, 7.2f)); dim->box.pos = mm2px(Vec(43.f, y1)).minus(dim->box.size.div(2.f));
@@ -883,7 +884,7 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
             bd->box.size = mm2px(Vec(10.4f, 4.0f)); bd->box.pos = mm2px(Vec(43.f, 80.6f)).minus(bd->box.size.div(2.f));
             addChild(bd);
         }
-        addParam(createParamCentered<Trimpot>(mm2px(Vec(54.5f, y1)), module, SynTHBloKPlayer::TRANSPOSE_PARAM));
+        addParam(createParamCentered<NztGK_T>(mm2px(Vec(54.5f, y1)), module, SynTHBloKPlayer::TRANSPOSE_PARAM));
 
         float y2 = 99.f;
         addInput(createInputCentered<BlackJack>(mm2px(Vec(7.5f, y2)), module, SynTHBloKPlayer::RUN_INPUT));
@@ -970,6 +971,7 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
     }
 
     void appendContextMenu(Menu* menu) override {
+        addLightMenu(menu, module);   // LIGHT PANEL (Dec 5 2026)
         auto* m = dynamic_cast<SynTHBloKPlayer*>(module);
         if (!m) return;
         menu->addChild(new MenuSeparator);
@@ -999,4 +1001,4 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
     }
 };
 
-Model* modelSynTHBloKPlayer = createModel<SynTHBloKPlayer, SynTHBloKPlayerWidget>("Player");
+Model* modelSynTHBloKPlayer = createModel<WithLight<SynTHBloKPlayer>, SynTHBloKPlayerWidget>("Player");
