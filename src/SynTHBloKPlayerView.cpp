@@ -580,6 +580,7 @@ struct SynTHBloKPlayerViewWidget : ModuleWidget {
         // Panel polish (Nov 29 2026): VCV screw spots + NoiZee ToYz lettering on the bottom rail
         addStdScrews(this);
         addNztFooter(this);
+        addLightSwap(this, "res/SynTHBloKPlayerView.svg");   // LIGHT PANEL (Dec 5 2026): the menu's light face
 
         auto* roll = new PlayerViewDisplay();
         roll->module = module; roll->isRoll = true;
@@ -596,6 +597,7 @@ struct SynTHBloKPlayerViewWidget : ModuleWidget {
     }
     // Panel polish (Nov 29 2026): the mouse help that was printed on the panel lives here now
     void appendContextMenu(Menu* menu) override {
+        addLightMenu(menu, module);   // LIGHT PANEL (Dec 5 2026)
         menu->addChild(new MenuSeparator);
         menu->addChild(createMenuLabel("Mouse wheel on the roll: zoom"));
         menu->addChild(createMenuLabel("Track chip: click = mute, shift-click = solo, right-click = hide"));
@@ -603,4 +605,4 @@ struct SynTHBloKPlayerViewWidget : ModuleWidget {
     }
 };
 
-Model* modelSynTHBloKPlayerView = createModel<SynTHBloKPlayerView, SynTHBloKPlayerViewWidget>("PlayerView");
+Model* modelSynTHBloKPlayerView = createModel<WithLight<SynTHBloKPlayerView>, SynTHBloKPlayerViewWidget>("PlayerView");
