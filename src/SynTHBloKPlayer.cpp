@@ -1,6 +1,7 @@
 // SynTHBloK Player Plus - MIDI file player with a watch folder.
 // 16 poly tracks (pitch / gate / velocity), 16th-note clock, reset and end-of-cycle outputs.
 #include "plugin.hpp"
+#include "BoldFont.hpp"   // POLISH LOOK: the bold header title
 #include "MidiFile.hpp"
 #include "PlayerLink.hpp"
 #include <osdialog.h>
@@ -59,10 +60,10 @@ static inline int ledCol(int i) {
     return c == 0 ? 4 : (c == 1 ? 3 : 2);
 }
 
-// panel lamps on the same fire ramp as the jack LEDs
-struct FireYellowLight : GrayModuleLightWidget { FireYellowLight() { addBaseColor(nvgRGB(255, 232, 110)); } };
-struct FireRedLight   : GrayModuleLightWidget { FireRedLight()   { addBaseColor(nvgRGB(255, 40, 10)); } };
-struct FireDeepLight  : GrayModuleLightWidget { FireDeepLight()  { addBaseColor(nvgRGB(255, 150, 0)); } };
+// panel lamps (POLISH LOOK, Dec 17 2026: one amber, this module's accent; were yellow / red / deep orange)
+struct FireYellowLight : GrayModuleLightWidget { FireYellowLight() { addBaseColor(nvgRGB(0xff, 0xc8, 0x64)); } };
+struct FireRedLight   : GrayModuleLightWidget { FireRedLight()   { addBaseColor(nvgRGB(0xff, 0xc8, 0x64)); } };
+struct FireDeepLight  : GrayModuleLightWidget { FireDeepLight()  { addBaseColor(nvgRGB(0xff, 0xc8, 0x64)); } };
 
 struct SynTHBloKPlayer : Module, PlayerLinkProvider {
     std::shared_ptr<PlayerLink> link = std::make_shared<PlayerLink>();
@@ -609,6 +610,72 @@ static bool playerFolderDialog(SynTHBloKPlayer* m) {
 }
 
 // ---------- OLED display (same look as the FX module) ----------
+// ---- POLISH LOOK (Dec 17 2026, Nick's approved mock-up Player_polish_v1, mocks/POLISH_STANDARD.md) ----
+// Steps 1 + 2 on the ORIGINAL layout, with this module's own accent AMBER #ffc864 (Nick preferred amber here) for what is
+// lit / selected and for value fills; everything else neutral grey; no frames or outlines; one-line header title.
+// Like MTX-DRUM, the parts below draw their colours as given (no light-panel remap): the screens stay near-black.
+#undef nvgFillColor
+#undef nvgStrokeColor
+namespace {
+const NVGcolor PP_AMB = nvgRGB(0xff, 0xc8, 0x64);     // the accent
+const NVGcolor PP_DISP = nvgRGB(0x0f, 0x0f, 0x10);    // screen body
+const NVGcolor PP_TXT = nvgRGB(0xd6, 0xd6, 0xd6);     // screen values
+const NVGcolor PP_DIM = nvgRGB(0x9a, 0x9a, 0x9a);     // screen names
+const NVGcolor PP_OFF = nvgRGB(0x2c, 0x2c, 0x2e);     // unlit track / lamp
+const NVGcolor PP_IDLE = nvgRGB(0x2a, 0x2a, 0x2d);    // unlit button
+// The tiny jack LEDs (were TinyLight<RedGreenBlueLight> in per-jack yellow / red): amber at the brightest of the
+// light's three channels (same light ids, same module code).
+struct PPAmberLed : GrayModuleLightWidget {
+    PPAmberLed() { addBaseColor(nvgRGB(0xff, 0xc8, 0x64)); }
+    void step() override {
+        MultiLightWidget::step();
+        float b = 0.f;
+        if (module) for (int i = 0; i < 3; i++) b = std::max(b, module->lights[firstLightId + i].getBrightness());
+        setBrightnesses({b});
+    }
+};
+// BPM / TRANS: the grey knob with its value ring drawn here (the panel's fixed orange ring is gone from the SVG):
+// panel ring radius 3.6 mm, 0.5 mm, a dim grey track and the amber value.
+struct PPKnob : NztGK_T {
+    void drawLayer(const DrawArgs& args, int layer) override {
+        NztGK_T::drawLayer(args, layer);
+        if (layer != 1) return;
+        engine::ParamQuantity* pq = getParamQuantity();
+        float v = pq ? clamp(pq->getScaledValue(), 0.f, 1.f) : 0.5f;
+        float cx = 0.5f * box.size.x, cy = 0.5f * box.size.y, r = mm2px(3.6f);
+        float a0 = (float) M_PI * 0.75f, a1 = (float) M_PI * 2.25f;
+        nvgLineCap(args.vg, NVG_ROUND);
+        nvgStrokeWidth(args.vg, mm2px(0.5f));
+        nvgBeginPath(args.vg);
+        nvgArc(args.vg, cx, cy, r, a0, a1, NVG_CW);
+        nvgStrokeColor(args.vg, nvgRGBA(0xb4, 0xb4, 0xb4, 40));
+        nvgStroke(args.vg);
+        if (v > 0.001f) {
+            nvgBeginPath(args.vg);
+            nvgArc(args.vg, cx, cy, r, a0, a0 + (a1 - a0) * v, NVG_CW);
+            nvgStrokeColor(args.vg, PP_AMB);
+            nvgStroke(args.vg);
+        }
+    }
+};
+
+// The header title, one line (Nick, Dec 16 2026 21:17; as PolishTheme.hpp's PTTitle): the name in white bold, then a
+// small grey spaced description on the same baseline. Replaces the panel's old two-line title.
+struct PPTitle : TransparentWidget {
+    const char* name = "";
+    const char* desc = "";
+    void draw(const DrawArgs& args) override {   // HEADER TITLE (Dec 17 2026): the one shared rule (NztTitleFont.hpp)
+        nztHeaderTitle(args.vg, this, name, desc);
+    }
+    static PPTitle* create(const char* name, const char* desc) {
+        PPTitle* t = createWidget<PPTitle>(mm2px(Vec(11.5f, 0.f)));
+        t->box.size = mm2px(Vec(130.f, 7.f));
+        t->name = name; t->desc = desc;
+        return t;
+    }
+};
+} // namespace
+
 struct PlayerDisplay : TransparentWidget {
     SynTHBloKPlayer* module = nullptr;
     std::shared_ptr<window::Font> font;
@@ -626,11 +693,8 @@ struct PlayerDisplay : TransparentWidget {
     void draw(const DrawArgs& a) override {
         nvgBeginPath(a.vg);
         nvgRoundedRect(a.vg, 0, 0, box.size.x, box.size.y, 2.5f);
-        nvgFillColor(a.vg, nvgRGBA(20, 12, 4, 255));
+        nvgFillColor(a.vg, PP_DISP);   // POLISH LOOK: neutral, no outline
         nvgFill(a.vg);
-        nvgStrokeWidth(a.vg, 0.8f);
-        nvgStrokeColor(a.vg, nvgRGBA(255, 180, 90, 70));
-        nvgStroke(a.vg);
     }
     void drawLayer(const DrawArgs& a, int layer) override {
         if (layer != 1) return;
@@ -660,7 +724,7 @@ struct PlayerDisplay : TransparentWidget {
         if (l1.size() > 24) l1 = l1.substr(0, 21) + "...";
         if (l2.size() > 30) l2 = l2.substr(0, 27) + "...";
 
-        NVGcolor amber = nvgRGBA(255, 200, 100, 255), dim = nvgRGBA(255, 180, 90, 190);   // polish Nov 29 2026: 4.4 -> 6.5:1
+        NVGcolor amber = PP_TXT, dim = PP_DIM;   // POLISH LOOK: values light grey, names mid grey
         nvgFontSize(a.vg, 10.f); nvgFillColor(a.vg, amber); nvgText(a.vg, 4, 4, l1.c_str(), nullptr);
         nvgFontSize(a.vg, 8.f);  nvgFillColor(a.vg, dim);   nvgText(a.vg, 4, 17, l2.c_str(), nullptr);
 
@@ -679,11 +743,11 @@ struct PlayerDisplay : TransparentWidget {
             for (int i = 0; i < 2; i++) {
                 nvgFillColor(a.vg, dim); nvgTextAlign(a.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
                 nvgText(a.vg, lx, ys[i] - 1.8f, nm[i], nullptr);
-                nvgBeginPath(a.vg); nvgRoundedRect(a.vg, bx, ys[i], bw, bh, 1.5f); nvgFillColor(a.vg, nvgRGBA(60, 36, 10, 255)); nvgFill(a.vg);
+                nvgBeginPath(a.vg); nvgRoundedRect(a.vg, bx, ys[i], bw, bh, 1.5f); nvgFillColor(a.vg, PP_OFF); nvgFill(a.vg);
                 nvgBeginPath(a.vg); nvgRoundedRect(a.vg, bx, ys[i], std::max(0.f, bw * clamp(vs[i], 0.f, 1.f)), bh, 1.5f);
-                nvgFillColor(a.vg, i == 0 ? nvgRGBA(255, 190, 90, 255) : nvgRGBA(255, 122, 0, 255)); nvgFill(a.vg);
+                nvgFillColor(a.vg, PP_AMB); nvgFill(a.vg);   // POLISH LOOK: TRACK + LOOP in the one accent
                 if (i == 1) {   // bar dividers inside the 4-bar phrase
-                    nvgStrokeWidth(a.vg, 0.8f); nvgStrokeColor(a.vg, nvgRGBA(20, 12, 4, 255));
+                    nvgStrokeWidth(a.vg, 0.8f); nvgStrokeColor(a.vg, PP_DISP);
                     for (int k = 1; k < 4; k++) { nvgBeginPath(a.vg); nvgMoveTo(a.vg, bx + bw * k / 4.f, ys[i]); nvgLineTo(a.vg, bx + bw * k / 4.f, ys[i] + bh); nvgStroke(a.vg); }
                 }
                 nvgFillColor(a.vg, dim); nvgTextAlign(a.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
@@ -701,15 +765,15 @@ struct PlayerDisplay : TransparentWidget {
             bool used = l < lanes && ((smask >> l) & 1), on = (mask >> l) & 1;
             nvgBeginPath(a.vg); nvgRoundedRect(a.vg, x, y + 1.5f, 5.f, 5.f, 1.f);
             bool mu = used && ((muteM >> l) & 1u);
-            nvgFillColor(a.vg, mu ? nvgRGBA(200, 40, 25, 255) : on ? nvgRGBA(255, 200, 100, 255) : used ? nvgRGBA(110, 70, 25, 255) : nvgRGBA(40, 26, 10, 255));
+            nvgFillColor(a.vg, mu ? nvgRGB(0x3a, 0x3a, 0x3d) : on ? PP_AMB : used ? nvgRGB(0x5c, 0x5c, 0x60) : PP_OFF);   // POLISH LOOK: playing = amber, muted = dark grey (was red)
             nvgFill(a.vg);
             if (l == hoverLane) {      // row under the mouse: click loads a file here, right-click clears it
                 nvgBeginPath(a.vg); nvgRoundedRect(a.vg, x - 2.f, y + 0.5f, colW - 1.f, rowH - 1.f, 1.5f);
-                nvgStrokeWidth(a.vg, 0.8f); nvgStrokeColor(a.vg, nvgRGBA(255, 200, 100, 200)); nvgStroke(a.vg);
+                nvgStrokeWidth(a.vg, 0.8f); nvgStrokeColor(a.vg, nvgRGBA(0xff, 0xc8, 0x64, 200)); nvgStroke(a.vg);
             }
             if (!used) {
                 char em[24]; snprintf(em, sizeof em, "%02d %s", l + 1, l == hoverLane ? "CLICK TO LOAD" : "---");
-                nvgFillColor(a.vg, l == hoverLane ? dim : nvgRGBA(255, 180, 90, 155));   // empty row 1.6 -> 4.6:1
+                nvgFillColor(a.vg, l == hoverLane ? dim : nvgRGB(0x6e, 0x6e, 0x72));   // POLISH LOOK: empty rows darker grey
                 nvgText(a.vg, x + 8, y + 0.5f, em, nullptr);
             }
             if (used) {
@@ -717,7 +781,7 @@ struct PlayerDisplay : TransparentWidget {
                 char num[8]; snprintf(num, sizeof num, "%02d ", l + 1);
                 std::string t = std::string(num) + nm;
                 if (t.size() > 14) t = t.substr(0, 13) + ".";
-                nvgFillColor(a.vg, mu ? nvgRGBA(255, 110, 90, 200) : on ? amber : dim);
+                nvgFillColor(a.vg, mu ? nvgRGB(0x6e, 0x6e, 0x72) : on ? amber : dim);   // POLISH LOOK: muted = dark grey (was red)
                 nvgText(a.vg, x + 8, y + 0.5f, t.c_str(), nullptr);
             }
         }
@@ -754,15 +818,12 @@ struct PlayerButton : TransparentWidget {
         bool on = lit && lit();
         nvgBeginPath(a.vg);
         nvgRoundedRect(a.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 2.f);
-        nvgFillColor(a.vg, on ? nvgRGBA(255, 150, 40, 90) : nvgRGBA(20, 12, 4, 255));
+        nvgFillColor(a.vg, on ? PP_AMB : PP_IDLE);   // POLISH LOOK: filled, no outline (lit = amber)
         nvgFill(a.vg);
-        nvgStrokeWidth(a.vg, 1.f);
-        nvgStrokeColor(a.vg, nvgRGBA(255, 122, 0, 255));
-        nvgStroke(a.vg);
         if (!font) return;
         nvgFontFaceId(a.vg, font->handle);
         nvgFontSize(a.vg, fs);
-        nvgFillColor(a.vg, nvgRGBA(255, 200, 100, 255));
+        nvgFillColor(a.vg, on ? nvgRGB(0x10, 0x10, 0x10) : nvgRGB(0xbb, 0xbb, 0xbb));
         nvgTextAlign(a.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
         std::string t = dyn ? dyn() : label;
         nvgText(a.vg, box.size.x / 2, box.size.y / 2 + 0.5f, t.c_str(), nullptr);
@@ -786,19 +847,17 @@ struct BpmDisplay : TransparentWidget {
         if (layer != 1) return;
         if (!font) font = APP->window->loadFont(asset::system("res/fonts/ShareTechMono-Regular.ttf"));
         float W = box.size.x, H = box.size.y;
-        nvgBeginPath(a.vg); nvgRoundedRect(a.vg, 0, 0, W, H, 2.f); nvgFillColor(a.vg, nvgRGBA(14, 9, 3, 255)); nvgFill(a.vg);
-        nvgBeginPath(a.vg); nvgRoundedRect(a.vg, 0.4f, 0.4f, W - 0.8f, H - 0.8f, 2.f);
-        nvgStrokeWidth(a.vg, 0.6f); nvgStrokeColor(a.vg, nvgRGBA(255, 180, 90, 90)); nvgStroke(a.vg);
+        nvgBeginPath(a.vg); nvgRoundedRect(a.vg, 0, 0, W, H, 2.f); nvgFillColor(a.vg, PP_DISP); nvgFill(a.vg);   // POLISH LOOK: no outline
         if (!font) return;
         float bpm = module ? module->bpmNow.load() : 161.f;
         bool ext = module ? module->extClk.load() : false;
         char b[16];
         if (bpm >= 100.f) snprintf(b, sizeof b, "%.1f", bpm); else snprintf(b, sizeof b, "%.2f", bpm);
         nvgFontFaceId(a.vg, font->handle);
-        nvgFontSize(a.vg, 7.5f); nvgFillColor(a.vg, ext ? nvgRGBA(255, 120, 30, 255) : nvgRGBA(255, 200, 100, 255));
+        nvgFontSize(a.vg, 7.5f); nvgFillColor(a.vg, ext ? PP_AMB : PP_TXT);
         nvgTextAlign(a.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
         nvgText(a.vg, 2.f, H * 0.5f + 0.5f, b, nullptr);
-        nvgFontSize(a.vg, 4.6f); nvgFillColor(a.vg, nvgRGBA(255, 180, 90, ext ? 255 : 140));
+        nvgFontSize(a.vg, 4.6f); nvgFillColor(a.vg, ext ? PP_AMB : PP_DIM);
         nvgTextAlign(a.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
         nvgText(a.vg, W - 1.8f, H * 0.5f + 0.5f, ext ? "EXT" : "BPM", nullptr);
     }
@@ -808,7 +867,7 @@ struct KnobDimOverlay : TransparentWidget {
     void drawLayer(const DrawArgs& a, int layer) override {
         if (layer != 1 || !module || !module->extClk.load()) return;
         nvgBeginPath(a.vg); nvgCircle(a.vg, box.size.x * 0.5f, box.size.y * 0.5f, box.size.x * 0.5f);
-        nvgFillColor(a.vg, nvgRGBA(10, 6, 2, 170)); nvgFill(a.vg);
+        nvgFillColor(a.vg, nvgRGBA(10, 10, 10, 170)); nvgFill(a.vg);
     }
 };
 
@@ -824,6 +883,7 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
         addStdScrews(this);
         addNztFooter(this);
         addLightSwap(this, "res/SynTHBloKPlayer.svg");   // LIGHT PANEL (Dec 5 2026): the menu's light face
+        addChild(PPTitle::create("PLAYER PLUS", "MIDI FILE PLAYER"));   // POLISH LOOK: the one-line header title (was in the SVG)
 
         auto* disp = new PlayerDisplay();
         disp->module = module;
@@ -864,7 +924,7 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
         bp->onClick = [=]() { if (module) playerLoadDialog(module); };
         addChild(bp);
 
-        float y1 = 74.5f;
+        float y1 = 90.7f;   // Dec 17 2026: transport + IN / SYNC OUT cards moved down 16.2 mm (IN / SYNC jacks on track row 08)
         {   // round TL1105 buttons, same as the Poly / FX modules (light sits under the cap)
             addChild(createLightCentered<SmallLight<FireYellowLight>>(mm2px(Vec(8.f, y1)), module, SynTHBloKPlayer::RUN_LIGHT));
             auto* run = createParamCentered<TL1105>(mm2px(Vec(8.f, y1)), module, SynTHBloKPlayer::RUN_PARAM);
@@ -875,18 +935,18 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
             auto* lp = createParamCentered<TL1105>(mm2px(Vec(30.f, y1)), module, SynTHBloKPlayer::LOOP_PARAM);
             lp->momentary = false; addParam(lp);
         }
-        addParam(createParamCentered<NztGK_T>(mm2px(Vec(43.f, y1)), module, SynTHBloKPlayer::BPM_PARAM));
+        addParam(createParamCentered<PPKnob>(mm2px(Vec(43.f, y1)), module, SynTHBloKPlayer::BPM_PARAM));
         {   // tempo readout under the knob; dims the knob while an external clock is in control
             auto* dim = new KnobDimOverlay(); dim->module = module;
             dim->box.size = mm2px(Vec(7.2f, 7.2f)); dim->box.pos = mm2px(Vec(43.f, y1)).minus(dim->box.size.div(2.f));
             addChild(dim);
             auto* bd = new BpmDisplay(); bd->module = module;
-            bd->box.size = mm2px(Vec(10.4f, 4.0f)); bd->box.pos = mm2px(Vec(43.f, 80.6f)).minus(bd->box.size.div(2.f));
+            bd->box.size = mm2px(Vec(10.4f, 4.0f)); bd->box.pos = mm2px(Vec(43.f, 96.8f)).minus(bd->box.size.div(2.f));
             addChild(bd);
         }
-        addParam(createParamCentered<NztGK_T>(mm2px(Vec(54.5f, y1)), module, SynTHBloKPlayer::TRANSPOSE_PARAM));
+        addParam(createParamCentered<PPKnob>(mm2px(Vec(54.5f, y1)), module, SynTHBloKPlayer::TRANSPOSE_PARAM));
 
-        float y2 = 99.f;
+        float y2 = 115.2f;   // = 27 + 12.6 * 7, the track grid's row 08
         addInput(createInputCentered<BlackJack>(mm2px(Vec(7.5f, y2)), module, SynTHBloKPlayer::RUN_INPUT));
         addInput(createInputCentered<BlackJack>(mm2px(Vec(16.5f, y2)), module, SynTHBloKPlayer::RESET_INPUT));
         addInput(createInputCentered<BlackJack>(mm2px(Vec(25.5f, y2)), module, SynTHBloKPlayer::SPEED_INPUT));
@@ -896,9 +956,9 @@ struct SynTHBloKPlayerWidget : ModuleWidget {
 
         // (the summed poly pitch/gate/vel jacks are gone from the panel: every track has its own outputs)
 
-        // ---- tiny amber LEDs above every jack (same TinyLight as the Resonator) ----
+        // ---- tiny amber LEDs above every jack (same TinyLight as the Resonator; POLISH LOOK: one amber) ----
         auto led = [&](int idx, float x, float y) {
-            addChild(createLightCentered<TinyLight<RedGreenBlueLight>>(mm2px(Vec(x, y)), module, SynTHBloKPlayer::LED_LIGHT + idx * 3));
+            addChild(createLightCentered<TinyLight<PPAmberLed>>(mm2px(Vec(x, y)), module, SynTHBloKPlayer::LED_LIGHT + idx * 3));
         };
         led(0, 7.5f, y2 - 6.2f); led(1, 16.5f, y2 - 6.2f); led(56, 25.5f, y2 - 6.2f);
         led(2, 36.5f, y2 - 6.2f); led(3, 45.5f, y2 - 6.2f); led(4, 54.5f, y2 - 6.2f);

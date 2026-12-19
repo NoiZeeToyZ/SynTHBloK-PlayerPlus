@@ -4,6 +4,7 @@
 // piano roll, one band per track, with a live playhead and per-track activity.
 // ============================================================================
 #include "plugin.hpp"
+#include "BoldFont.hpp"   // POLISH LOOK: the bold header title
 #include "PlayerLink.hpp"
 #include "SynTHBloKPlayerView_layout.hpp"
 #include <cmath>
@@ -29,13 +30,6 @@ std::string noteName(int n) {
     return b;
 }
 
-NVGcolor laneColor(int l, int a = 255) {
-    // warm amber / orange family to match the rest of the BloK displays; lanes differ by hue and lightness
-    float hue = 0.025f + 0.105f * (float) ((l * 5) % 16) / 15.f;
-    float lig = (l % 2) ? 0.62f : 0.50f;
-    return nvgHSLA(hue, 0.95f, lig, (unsigned char) a);
-}
-
 } // namespace
 
 struct SynTHBloKPlayerView : Module {
@@ -56,6 +50,34 @@ struct SynTHBloKPlayerView : Module {
         lights[LINK_LIGHT].setSmoothBrightness(link() ? 1.f : 0.f, args.sampleTime);
     }
 };
+
+// ---- POLISH LOOK (Dec 17 2026, Nick's approved mock-up PlayerView_polish_v1, mocks/POLISH_STANDARD.md) ----
+// Steps 1 + 2 on the ORIGINAL layout: one accent #ff7a00 for what is lit / selected / playing (FULL or the picked length,
+// the set loop, a playing lane's badge, chip and notes), everything else neutral grey; no frames or outlines; the
+// one-line header title. Like MTX-DRUM, the screens draw their colours as given (no light-panel remap): they stay near-black.
+#undef nvgFillColor
+#undef nvgStrokeColor
+namespace {
+inline NVGcolor pvGrey(int v, int a = 255) { return nvgRGBA(v, v, v, a); }
+inline NVGcolor pvAcc(int a = 255) { return nvgRGBA(0xff, 0x7a, 0x00, a); }
+const NVGcolor PV_DISP = nvgRGB(0x0f, 0x0f, 0x10), PV_OFF = nvgRGB(0x2c, 0x2c, 0x2e), PV_INK = nvgRGBA(20, 10, 2, 255);
+
+// The header title, one line (Nick, Dec 16 2026 21:17; as PolishTheme.hpp's PTTitle): the name in white bold, then a
+// small grey spaced description on the same baseline. Replaces the panel's old two-line title.
+struct PVTitle : TransparentWidget {
+    const char* name = "";
+    const char* desc = "";
+    void draw(const DrawArgs& args) override {   // HEADER TITLE (Dec 17 2026): the one shared rule (NztTitleFont.hpp)
+        nztHeaderTitle(args.vg, this, name, desc);
+    }
+    static PVTitle* create(const char* name, const char* desc) {
+        PVTitle* t = createWidget<PVTitle>(mm2px(Vec(11.5f, 0.f)));
+        t->box.size = mm2px(Vec(130.f, 7.f));
+        t->name = name; t->desc = desc;
+        return t;
+    }
+};
+} // namespace
 
 // ---------------------------------------------------------------------------
 struct PlayerViewDisplay : TransparentWidget {
@@ -215,7 +237,7 @@ struct PlayerViewDisplay : TransparentWidget {
         for (int l = 0; l < 16; l++) if (lanes[l].has && !(hidden & (1u << l))) vis.push_back(l);
         if (vis.empty()) {
             text(a, W * 0.5f, H * 0.5f, lk ? "NO MIDI LOADED  -  LOAD A FILE IN THE PLAYER" : "DOCK ME TO THE RIGHT OF THE PLAYER", 11.f,
-                 nvgRGBA(255, 190, 90, 190), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+                 pvGrey(0x9a), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
             return;
         }
         float gx = 16.f, rx = gx + 3.f, rw = W - rx - PAD;
@@ -250,7 +272,7 @@ struct PlayerViewDisplay : TransparentWidget {
             bool major = (bi % 4) == 0;
             nvgBeginPath(a.vg); nvgMoveTo(a.vg, x, top); nvgLineTo(a.vg, x, top + avail);
             nvgStrokeWidth(a.vg, 0.5f);
-            nvgStrokeColor(a.vg, nvgRGBA(255, 180, 90, major ? 55 : 22));
+            nvgStrokeColor(a.vg, pvGrey(0xb4, major ? 55 : 22));
             nvgStroke(a.vg);
         }
 
@@ -261,17 +283,16 @@ struct PlayerViewDisplay : TransparentWidget {
             const bool mu = (muted >> l) & 1u;
             // band background
             nvgBeginPath(a.vg); nvgRoundedRect(a.vg, rx, y0 + 0.5f, rw, bh - 1.f, 2.f);
-            nvgFillColor(a.vg, nvgRGBA((int) (26 + 34 * lv), (int) (17 + 19 * lv), (int) (6 + 2 * lv), 255));
+            nvgFillColor(a.vg, nvgLerpRGBA(nvgRGB(0x1a, 0x1a, 0x1c), PV_OFF, lv));   // POLISH LOOK: neutral lane well
             nvgFill(a.vg);
             // lane number
             char b[8]; snprintf(b, sizeof b, "%02d", l + 1);
             {   const float nl = lvl[l];   // channel number badge: the only part that pulses (swells and fades with the track's activity)
                 float cy = y0 + bh * 0.5f, bwid = 14.f, bhei = std::min(12.f, bh - 2.f);
                 nvgBeginPath(a.vg); nvgRoundedRect(a.vg, gx - bwid - 1.f, cy - bhei * 0.5f, bwid, bhei, 3.f);
-                nvgFillColor(a.vg, mu ? nvgRGBA(150, 30, 20, 150) : laneColor(l, (int) (10 + 120 * nl))); nvgFill(a.vg);
-                nvgStrokeWidth(a.vg, 0.7f); nvgStrokeColor(a.vg, laneColor(l, (int) (70 + 150 * nl))); nvgStroke(a.vg);
-                int w = (int) (120 + 135 * nl);
-                text(a, gx - bwid * 0.5f - 1.f, cy, b, 8.f, nvgRGBA(255, (int) (170 + 60 * nl), (int) (70 + 100 * nl), w), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+                // POLISH LOOK: a filled grey badge that swells to orange while the lane plays (muted: dark), no outline
+                nvgFillColor(a.vg, mu ? pvGrey(0x1e) : nvgLerpRGBA(PV_OFF, pvAcc(), std::min(1.f, nl))); nvgFill(a.vg);
+                text(a, gx - bwid * 0.5f - 1.f, cy, b, 8.f, mu ? pvGrey(0x6e) : nl > 0.55f ? PV_INK : pvGrey(0xd6), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
             }
 
             // notes
@@ -281,17 +302,22 @@ struct PlayerViewDisplay : TransparentWidget {
             float usable = bh - 3.f - nh;
             nvgSave(a.vg);
             nvgScissor(a.vg, rx, y0, rw, bh);
-            nvgBeginPath(a.vg);
-            for (const auto& n : ld.notes) {
-                if (n.t1 < t0w || n.t0 > t1w) continue;
-                float x0 = rx + (float) ((n.t0 - t0w) * pps);
-                float x1 = rx + (float) ((n.t1 - t0w) * pps);
-                float w = std::max(1.f, x1 - x0);
-                float yy = range > 1 ? y0 + 1.5f + usable * (float) (ld.maxN - n.note) / (float) (range - 1) : y0 + bh * 0.5f - nh * 0.5f;
-                nvgRect(a.vg, x0, yy, w, nh);
+            // POLISH LOOK: notes light grey, the note under the playhead orange (muted lane: dim)
+            for (int pass = 0; pass < 2; pass++) {
+                nvgBeginPath(a.vg);
+                for (const auto& n : ld.notes) {
+                    if (n.t1 < t0w || n.t0 > t1w) continue;
+                    bool playing = !mu && lk && n.t0 <= el && el < n.t1;
+                    if (playing != (pass == 1)) continue;
+                    float x0 = rx + (float) ((n.t0 - t0w) * pps);
+                    float x1 = rx + (float) ((n.t1 - t0w) * pps);
+                    float w = std::max(1.f, x1 - x0);
+                    float yy = range > 1 ? y0 + 1.5f + usable * (float) (ld.maxN - n.note) / (float) (range - 1) : y0 + bh * 0.5f - nh * 0.5f;
+                    nvgRect(a.vg, x0, yy, w, nh);
+                }
+                nvgFillColor(a.vg, pass == 1 ? pvAcc() : mu ? pvGrey(0xd6, 55) : pvGrey(0xd6, (int) (200 + 55 * lv)));
+                nvgFill(a.vg);
             }
-            nvgFillColor(a.vg, mu ? laneColor(l, 55) : laneColor(l, (int) (200 + 55 * lv)));
-            nvgFill(a.vg);
             nvgRestore(a.vg);
         }
 
@@ -302,28 +328,28 @@ struct PlayerViewDisplay : TransparentWidget {
             float cx0 = std::max(rx, std::min(rx + rw, xs)), cx1 = std::max(rx, std::min(rx + rw, xe));
             if (cx1 > cx0) {                                   // the loop area itself: warm tint with a bright cap top and bottom
                 nvgBeginPath(a.vg); nvgRect(a.vg, cx0, top, cx1 - cx0, avail);
-                nvgFillColor(a.vg, nvgRGBA(255, 140, 30, 38)); nvgFill(a.vg);
+                nvgFillColor(a.vg, pvAcc(38)); nvgFill(a.vg);
                 nvgBeginPath(a.vg); nvgRect(a.vg, cx0, top, cx1 - cx0, 2.f); nvgRect(a.vg, cx0, top + avail - 2.f, cx1 - cx0, 2.f);
-                nvgFillColor(a.vg, nvgRGBA(255, 130, 20, 230)); nvgFill(a.vg);
-                if (cx1 - cx0 > 30.f) text(a, cx0 + 4.f, top + 4.f, "LOOP", 7.f, nvgRGBA(255, 170, 70, 230), NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+                nvgFillColor(a.vg, pvAcc(230)); nvgFill(a.vg);
+                if (cx1 - cx0 > 30.f) text(a, cx0 + 4.f, top + 4.f, "LOOP", 7.f, pvAcc(230), NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
             }
             nvgFillColor(a.vg, nvgRGBA(0, 0, 0, 120));
             nvgBeginPath(a.vg); nvgRect(a.vg, rx, top, cx0 - rx, avail); nvgFill(a.vg);
             nvgBeginPath(a.vg); nvgRect(a.vg, cx1, top, rx + rw - cx1, avail); nvgFill(a.vg);
-            nvgStrokeWidth(a.vg, 1.5f); nvgStrokeColor(a.vg, nvgRGBA(255, 120, 20, 230));
+            nvgStrokeWidth(a.vg, 1.5f); nvgStrokeColor(a.vg, pvAcc(230));
             if (xs >= rx && xs <= rx + rw) { nvgBeginPath(a.vg); nvgMoveTo(a.vg, xs, top); nvgLineTo(a.vg, xs, top + avail); nvgStroke(a.vg); }
             if (xe >= rx && xe <= rx + rw) { nvgBeginPath(a.vg); nvgMoveTo(a.vg, xe, top); nvgLineTo(a.vg, xe, top + avail); nvgStroke(a.vg); }
         }
 
         // fixed playhead
         nvgBeginPath(a.vg); nvgMoveTo(a.vg, phx, top); nvgLineTo(a.vg, phx, top + avail);
-        nvgStrokeWidth(a.vg, 1.2f); nvgStrokeColor(a.vg, nvgRGBA(255, 226, 170, 230)); nvgStroke(a.vg);
+        nvgStrokeWidth(a.vg, 1.2f); nvgStrokeColor(a.vg, pvGrey(0xff, 230)); nvgStroke(a.vg);   // POLISH LOOK: pale playhead
         char zb[16]; snprintf(zb, sizeof zb, "%d BARS", (int) ZB[md]);
-        text(a, W - PAD - 2.f, top + 2.f, zb, 7.f, nvgRGBA(255, 190, 90, 190), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+        text(a, W - PAD - 2.f, top + 2.f, zb, 7.f, pvGrey(0x9a), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
     }
 
     void drawInfo(const DrawArgs& a, PlayerLink* lk, float W, float H) {
-        NVGcolor amb = nvgRGBA(255, 190, 90, 255), dim = nvgRGBA(255, 190, 90, 190);   // polish: 4.0 -> 6.9:1
+        NVGcolor amb = pvGrey(0xd6), dim = pvGrey(0x9a);   // POLISH LOOK: values light grey, names mid grey
         std::string lab = lk && !label.empty() ? label : "NO FILE";
         if (lab.size() > 44) lab = lab.substr(0, 43) + "~";
         text(a, PAD + 2.f, 3.f, lab, 11.f, amb, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
@@ -336,7 +362,7 @@ struct PlayerViewDisplay : TransparentWidget {
         text(a, PAD + 2.f, 17.f, b, 9.f, dim, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
         bool run = lk && lk->running.load();
         snprintf(b, sizeof b, "%s  BAR %d/%d   %d:%02d", run ? "PLAY" : "STOP", bn, bt, (int) (el / 60.0), (int) std::fmod(el, 60.0));
-        text(a, W - PAD - 2.f, 16.f, b, 10.f, run ? nvgRGBA(120, 230, 90, 255) : dim, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+        text(a, W - PAD - 2.f, 16.f, b, 10.f, run ? amb : dim, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
 
         // ---- loop strip: drag across the song to loop it (snaps to bars, or beats when zoomed enough) ----
         {
@@ -345,11 +371,11 @@ struct PlayerViewDisplay : TransparentWidget {
             bool act = ll > 0 && !(ls == 0 && ls + ll >= tb);
             float sx = loopX0(), sw = loopW(W), sy = LOOP_Y, sh = LOOP_H;
             text(a, PAD + 2.f, sy + sh * 0.5f, "LOOP", 8.f, dim, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-            nvgBeginPath(a.vg); nvgRoundedRect(a.vg, sx, sy, sw, sh, 2.f); nvgFillColor(a.vg, nvgRGBA(40, 25, 8, 255)); nvgFill(a.vg);
+            nvgBeginPath(a.vg); nvgRoundedRect(a.vg, sx, sy, sw, sh, 2.f); nvgFillColor(a.vg, PV_OFF); nvgFill(a.vg);
             float bw = sw / (float) tb;
             if (act) {
                 nvgBeginPath(a.vg); nvgRoundedRect(a.vg, sx + bw * (float) ls, sy, bw * (float) std::min(ll, tb - ls), sh, 2.f);
-                nvgFillColor(a.vg, nvgRGBA(255, 112, 15, 230)); nvgFill(a.vg);
+                nvgFillColor(a.vg, pvAcc(230)); nvgFill(a.vg);
             }
             if (bt > 0) {
                 nvgBeginPath(a.vg);
@@ -358,14 +384,13 @@ struct PlayerViewDisplay : TransparentWidget {
                     if (bar ? (bw * 4.f < 2.f && (k / 4) % 4) : bw < 3.f) continue;
                     nvgMoveTo(a.vg, sx + bw * (float) k, bar ? sy : sy + sh * 0.45f); nvgLineTo(a.vg, sx + bw * (float) k, sy + sh);
                 }
-                nvgStrokeWidth(a.vg, 0.6f); nvgStrokeColor(a.vg, nvgRGBA(14, 9, 3, 200)); nvgStroke(a.vg);
+                nvgStrokeWidth(a.vg, 0.6f); nvgStrokeColor(a.vg, nvgRGBA(0x0f, 0x0f, 0x10, 200)); nvgStroke(a.vg);
                 double pos = lk ? lk->elapsed.load() : 0.0;
                 float px = sx + sw * (float) std::min(1.0, pos / std::max(1e-3, length));
                 nvgBeginPath(a.vg); nvgMoveTo(a.vg, px, sy - 1.f); nvgLineTo(a.vg, px, sy + sh + 1.f);
-                nvgStrokeWidth(a.vg, 1.4f); nvgStrokeColor(a.vg, nvgRGBA(255, 236, 170, 240)); nvgStroke(a.vg);
+                nvgStrokeWidth(a.vg, 1.4f); nvgStrokeColor(a.vg, pvGrey(0xff, 240)); nvgStroke(a.vg);
             }
-            nvgBeginPath(a.vg); nvgRoundedRect(a.vg, sx + 0.5f, sy + 0.5f, sw - 1.f, sh - 1.f, 2.f);
-            nvgStrokeWidth(a.vg, 0.7f); nvgStrokeColor(a.vg, nvgRGBA(255, 180, 90, 90)); nvgStroke(a.vg);
+            // (POLISH LOOK: no outline round the loop strip)
             // readout and the quick buttons
             char lb[64];
             if (bt == 0) snprintf(lb, sizeof lb, "DRAG OVER THE SONG TO LOOP");
@@ -376,67 +401,68 @@ struct PlayerViewDisplay : TransparentWidget {
                 else snprintf(ln, sizeof ln, "%d BEAT%s", n, n == 1 ? "" : "S");
                 snprintf(lb, sizeof lb, "BAR %d.%d  %s", ls / 4 + 1, ls % 4 + 1, ln);
             } else snprintf(lb, sizeof lb, "WHOLE SONG  (%d BARS)", bt);
-            text(a, PAD + 2.f, BTN_Y + BTN_H * 0.5f, lb, 9.f, act ? nvgRGBA(255, 130, 30, 255) : dim, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+            text(a, PAD + 2.f, BTN_Y + BTN_H * 0.5f, lb, 9.f, act ? pvAcc() : dim, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
             static const char* bn2[NBTN] = {"-", "+", "FULL"};
             for (int i = 0; i < NBTN; i++) {
                 float bx = btnX(W, i), bwid = btnW(i);
                 bool on3 = (i == 2 && !act);
                 nvgBeginPath(a.vg); nvgRoundedRect(a.vg, bx, BTN_Y, bwid, BTN_H, 2.5f);
-                nvgFillColor(a.vg, on3 ? nvgRGBA(255, 176, 60, 70) : nvgRGBA(40, 25, 8, 255)); nvgFill(a.vg);
-                nvgStrokeWidth(a.vg, 0.8f); nvgStrokeColor(a.vg, nvgRGBA(255, 180, 90, on3 ? 200 : 120)); nvgStroke(a.vg);
-                text(a, bx + bwid * 0.5f, BTN_Y + BTN_H * 0.5f, bn2[i], 8.f, amb, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+                nvgFillColor(a.vg, on3 ? pvAcc() : PV_OFF); nvgFill(a.vg);   // POLISH LOOK: filled, no outline
+                text(a, bx + bwid * 0.5f, BTN_Y + BTN_H * 0.5f, bn2[i], 8.f, on3 ? PV_INK : amb, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
             }
             // one-tap lengths: 1, 2, 3 beats, then 1 bar and up
             static const char* pl[NPRE] = {"1 BEAT", "2 BEATS", "3 BEATS", "1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS", "32 BARS"};
             for (int i = 0; i < NPRE; i++) {
                 float px2 = preX(W, i), pw = preW(W);
                 bool cur = act && ll == presetBeats(i);
+                // COLOUR PASS (Dec 18 2026, Nick): the lengths on the yellow -> red ramp (soft wash; the current one bright)
+                NVGcolor rc = nztRampCol(i / float(NPRE - 1));
                 nvgBeginPath(a.vg); nvgRoundedRect(a.vg, px2, PRE_Y, pw, PRE_H, 2.5f);
-                nvgFillColor(a.vg, cur ? nvgRGBA(255, 112, 15, 235) : nvgRGBA(40, 25, 8, 255)); nvgFill(a.vg);
-                nvgStrokeWidth(a.vg, 0.8f); nvgStrokeColor(a.vg, nvgRGBA(255, 180, 90, cur ? 255 : (i < 3 ? 150 : 100))); nvgStroke(a.vg);
-                text(a, px2 + pw * 0.5f, PRE_Y + PRE_H * 0.5f, pl[i], 7.f, cur ? nvgRGBA(20, 10, 2, 255) : amb, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+                nvgFillColor(a.vg, cur ? nvgLerpRGBA(rc, nvgRGB(0xff, 0xff, 0xff), 0.15f) : nvgLerpRGBA(nvgRGB(0x2e, 0x2e, 0x30), rc, 0.28f)); nvgFill(a.vg);
+                text(a, px2 + pw * 0.5f, PRE_Y + PRE_H * 0.5f, pl[i], 7.f, cur ? (i < 4 ? PV_INK : nvgRGB(0xff, 0xf4, 0xe8)) : nvgLerpRGBA(rc, nvgRGB(0xff, 0xff, 0xff), 0.2f), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
             }
         }
 
         // track chips: 8 x 2
         float cw = (W - 2.f * PAD) / 8.f, ch = 24.f, y0 = H - 2.f * ch - PAD - 2.f;
         for (int l = 0; l < 16; l++) {
-            const float lv = 0.f;
+            const float lv = std::min(1.f, lvl[l]);   // POLISH LOOK: a playing lane's chip turns orange
             float x = PAD + cw * (float) (l % 8), y = y0 + ch * (float) (l / 8);
             bool used = lanes[l].has;
             bool hid = (hidden >> l) & 1u;
             bool mu = used && (((lk ? lk->muteMask.load() : 0u) >> l) & 1u);
+            // COLOUR PASS (Dec 18 2026, Nick): each track in its bank colour (01-08, 09-16): a soft wash, bright while it plays
+            NVGcolor tc = nztBankCol(l % 8);
+            NVGcolor soft = nvgLerpRGBA(nvgRGB(0x2e, 0x2e, 0x30), tc, 0.28f), hot = nvgLerpRGBA(tc, nvgRGB(0xff, 0xff, 0xff), 0.15f);
             nvgBeginPath(a.vg); nvgRoundedRect(a.vg, x + 1.f, y + 1.f, cw - 2.f, ch - 2.f, 2.5f);
-            nvgFillColor(a.vg, mu ? nvgRGBA(70, 14, 8, 255) : used ? laneColor(l, (int) (12 + 60 * lv)) : nvgRGBA(26, 17, 6, 255));
+            nvgFillColor(a.vg, mu ? pvGrey(0x1e) : used && !hid ? nvgLerpRGBA(soft, hot, lv) : PV_OFF);
             nvgFill(a.vg);
-            nvgStrokeWidth(a.vg, 0.7f + 0.7f * lv + (mu ? 0.5f : 0.f));
-            nvgStrokeColor(a.vg, mu ? nvgRGBA(235, 50, 30, 230) : used ? laneColor(l, hid ? 80 : (int) (170 + 85 * lv)) : nvgRGBA(255, 190, 90, 25));
-            nvgStroke(a.vg);
+            const bool inkOn = used && !mu && !hid && lv > 0.55f;
+            const NVGcolor tAmb = (used && !mu && !hid && !inkOn) ? nvgLerpRGBA(tc, nvgRGB(0xff, 0xff, 0xff), 0.2f) : amb;
             if (!used) {
                 snprintf(b, sizeof b, "%02d", l + 1);
-                text(a, x + cw * 0.5f, y + ch * 0.5f, b, 9.f, nvgRGBA(255, 190, 90, 155), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+                text(a, x + cw * 0.5f, y + ch * 0.5f, b, 9.f, dim, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
                 continue;
             }
             snprintf(b, sizeof b, "%02d", l + 1);
-            text(a, x + 4.f, y + 4.f, b, 9.f, mu ? nvgRGBA(255, 90, 70, 255) : hid ? nvgRGBA(255, 190, 90, 155) : laneColor(l, 255), NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-            if (mu) text(a, x + cw - 4.f, y + 4.f, "M", 8.f, nvgRGBA(255, 90, 70, 255), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+            text(a, x + 4.f, y + 4.f, b, 9.f, mu || hid ? pvGrey(0x6e) : inkOn ? PV_INK : tAmb, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+            if (mu) text(a, x + cw - 4.f, y + 4.f, "M", 8.f, dim, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
             std::string nm = l < (int) names.size() ? names[l] : "";
             if (nm.size() > 8) nm = nm.substr(0, 8);
-            text(a, x + 4.f, y + 15.f, nm, 7.f, mu ? nvgRGBA(255, 110, 90, 200) : nvgRGBA(255, 190, 90, hid ? 155 : 190), NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+            text(a, x + 4.f, y + 15.f, nm, 7.f, mu || hid ? pvGrey(0x6e) : inkOn ? PV_INK : dim, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
         }
     }
 
     void drawLayer(const DrawArgs& a, int layer) override {
         if (layer != 1) return;
         float W = box.size.x, H = box.size.y;
-        nvgBeginPath(a.vg); nvgRoundedRect(a.vg, 0, 0, W, H, 3.f); nvgFillColor(a.vg, nvgRGBA(14, 9, 3, 255)); nvgFill(a.vg);
+        nvgBeginPath(a.vg); nvgRoundedRect(a.vg, 0, 0, W, H, 3.f); nvgFillColor(a.vg, PV_DISP); nvgFill(a.vg);   // POLISH LOOK: neutral
         PlayerLink* lk = module ? module->link() : nullptr;
         smooth(lk);
         if (lk) refresh(lk);
         else if (module) { seenVersion = 0xffffffffu; for (auto& l : lanes) { l.notes.clear(); l.has = false; } label.clear(); }
         if (isRoll) drawRoll(a, lk, W, H); else drawInfo(a, lk, W, H);
-        nvgBeginPath(a.vg); nvgRoundedRect(a.vg, 0.5f, 0.5f, W - 1.f, H - 1.f, 3.f);
-        nvgStrokeWidth(a.vg, 0.8f); nvgStrokeColor(a.vg, nvgRGBA(255, 180, 90, 80)); nvgStroke(a.vg);
+        // (POLISH LOOK: no outline)
     }
 
     bool isRoll = true;
@@ -581,6 +607,7 @@ struct SynTHBloKPlayerViewWidget : ModuleWidget {
         addStdScrews(this);
         addNztFooter(this);
         addLightSwap(this, "res/SynTHBloKPlayerView.svg");   // LIGHT PANEL (Dec 5 2026): the menu's light face
+        addChild(PVTitle::create("MIDI +", "EXPANSION MODULE"));   // POLISH LOOK: the one-line header title (was in the SVG)
 
         auto* roll = new PlayerViewDisplay();
         roll->module = module; roll->isRoll = true;
