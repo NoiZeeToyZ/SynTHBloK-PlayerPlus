@@ -1,5 +1,3 @@
-// MidiFile.hpp - tiny standard MIDI file reader for SynTHBloK Player Plus.
-// No Rack dependency, so it can be unit-tested on its own.
 #pragma once
 #include <cstdint>
 #include <cstddef>
@@ -10,20 +8,20 @@
 namespace synthblok {
 
 struct MidiNoteEvt {
-    double  t;       // seconds from start (before speed scaling)
-    uint8_t lane;    // 0..15
-    uint8_t note;    // 0..127
-    uint8_t vel;     // 0..127
+    double  t;
+    uint8_t lane;
+    uint8_t note;
+    uint8_t vel;
     bool    on;
 };
 
 struct MidiSong {
-    std::vector<MidiNoteEvt> ev;       // sorted by time, note-offs before note-ons at equal time
-    std::vector<double>      clock;    // 16th-note clock times in seconds
+    std::vector<MidiNoteEvt> ev;
+    std::vector<double>      clock;
     std::vector<std::string> laneNames;
     int    lanes  = 0;
-    double length = 0.0;               // seconds, rounded up to whole 4/4 bars
-    double bpm    = 120.0;             // tempo at start
+    double length = 0.0;
+    double bpm    = 120.0;
     int    ppq    = 480;
     std::string name;
     std::string warn;
@@ -52,7 +50,6 @@ struct Tempo   { uint64_t tick; uint32_t us; };
 struct Track   { std::vector<RawNote> notes; std::string name; };
 }
 
-// Returns true on success. On failure err describes the problem.
 inline bool parseMidi(const uint8_t* data, size_t len, MidiSong& out, std::string& err) {
     using namespace detail;
     out = MidiSong();
@@ -117,7 +114,6 @@ inline bool parseMidi(const uint8_t* data, size_t len, MidiSong& out, std::strin
     }
     if (tracks.empty()) { err = "No tracks found"; return false; }
 
-    // Decide how to split into lanes
     std::vector<int> withNotes;
     for (size_t t = 0; t < tracks.size(); t++) if (!tracks[t].notes.empty()) withNotes.push_back((int) t);
     if (withNotes.empty()) { err = "No notes in file"; return false; }
@@ -144,7 +140,6 @@ inline bool parseMidi(const uint8_t* data, size_t len, MidiSong& out, std::strin
         }
     }
 
-    // Tempo map
     std::sort(tempos.begin(), tempos.end(), [](const Tempo& a, const Tempo& b){ return a.tick < b.tick; });
     if (tempos.empty() || tempos[0].tick > 0) tempos.insert(tempos.begin(), {0, 500000});
     out.bpm = 60000000.0 / tempos[0].us;
@@ -169,19 +164,17 @@ inline bool parseMidi(const uint8_t* data, size_t len, MidiSong& out, std::strin
     }
     std::stable_sort(out.ev.begin(), out.ev.end(), [](const MidiNoteEvt& a, const MidiNoteEvt& b) {
         if (a.t != b.t) return a.t < b.t;
-        return (int) a.on < (int) b.on;   // offs first
+        return (int) a.on < (int) b.on;
     });
 
-    // Length: round up to whole bars of 4 beats
     uint64_t barTicks = (uint64_t) ppq * 4;
     uint64_t lastNote = 0;
     for (int t : withNotes) for (auto& n : tracks[t].notes) lastNote = std::max(lastNote, n.tick);
-    lastNote = std::max(lastNote, maxTick);   // markers (e.g. an END marker) keep the full arrangement length
+    lastNote = std::max(lastNote, maxTick);
     uint64_t endTick = ((lastNote + barTicks - 1) / barTicks) * barTicks;
     if (endTick == 0) endTick = barTicks;
     out.length = toSec(endTick);
 
-    // 16th note clock
     uint64_t step = std::max<uint64_t>(1, ppq / 4);
     for (uint64_t tk = 0; tk < endTick; tk += step) out.clock.push_back(toSec(tk));
 
@@ -189,4 +182,4 @@ inline bool parseMidi(const uint8_t* data, size_t len, MidiSong& out, std::strin
     return true;
 }
 
-} // namespace synthblok
+}

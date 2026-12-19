@@ -1,10 +1,5 @@
-// ============================================================================
-// SynTHBloK-V  PLAYER VIEW  (expander for SynTHBloK Player Plus)
-// Dock it directly to the right of the Player. Shows the loaded MIDI as a
-// piano roll, one band per track, with a live playhead and per-track activity.
-// ============================================================================
 #include "plugin.hpp"
-#include "BoldFont.hpp"   // POLISH LOOK: the bold header title
+#include "BoldFont.hpp"
 #include "PlayerLink.hpp"
 #include "SynTHBloKPlayerView_layout.hpp"
 #include <cmath>
@@ -30,7 +25,7 @@ std::string noteName(int n) {
     return b;
 }
 
-} // namespace
+}
 
 struct SynTHBloKPlayerView : Module {
     enum LightIds { LINK_LIGHT, NUM_LIGHTS };
@@ -51,10 +46,6 @@ struct SynTHBloKPlayerView : Module {
     }
 };
 
-// ---- POLISH LOOK (Dec 17 2026, Nick's approved mock-up PlayerView_polish_v1, mocks/POLISH_STANDARD.md) ----
-// Steps 1 + 2 on the ORIGINAL layout: one accent #ff7a00 for what is lit / selected / playing (FULL or the picked length,
-// the set loop, a playing lane's badge, chip and notes), everything else neutral grey; no frames or outlines; the
-// one-line header title. Like MTX-DRUM, the screens draw their colours as given (no light-panel remap): they stay near-black.
 #undef nvgFillColor
 #undef nvgStrokeColor
 namespace {
@@ -62,12 +53,10 @@ inline NVGcolor pvGrey(int v, int a = 255) { return nvgRGBA(v, v, v, a); }
 inline NVGcolor pvAcc(int a = 255) { return nvgRGBA(0xff, 0x7a, 0x00, a); }
 const NVGcolor PV_DISP = nvgRGB(0x0f, 0x0f, 0x10), PV_OFF = nvgRGB(0x2c, 0x2c, 0x2e), PV_INK = nvgRGBA(20, 10, 2, 255);
 
-// The header title, one line (Nick, Dec 16 2026 21:17; as PolishTheme.hpp's PTTitle): the name in white bold, then a
-// small grey spaced description on the same baseline. Replaces the panel's old two-line title.
 struct PVTitle : TransparentWidget {
     const char* name = "";
     const char* desc = "";
-    void draw(const DrawArgs& args) override {   // HEADER TITLE (Dec 17 2026): the one shared rule (NztTitleFont.hpp)
+    void draw(const DrawArgs& args) override {
         nztHeaderTitle(args.vg, this, name, desc);
     }
     static PVTitle* create(const char* name, const char* desc) {
@@ -77,18 +66,17 @@ struct PVTitle : TransparentWidget {
         return t;
     }
 };
-} // namespace
+}
 
-// ---------------------------------------------------------------------------
 struct PlayerViewDisplay : TransparentWidget {
     SynTHBloKPlayerView* module = nullptr;
     std::shared_ptr<window::Font> font;
-    int mode = 1;                       // zoom: 0..3 = 2, 4, 8, 16 bars across
-    uint32_t hidden = 0;                // lanes hidden from the roll
+    int mode = 1;
+    uint32_t hidden = 0;
     uint32_t seenVersion = 0xffffffffu;
     LaneData lanes[16];
     std::vector<std::string> names;
-    std::vector<double> clk;            // the song's 16th clock, so bar lines and the loop sit where the music really is
+    std::vector<double> clk;
     double tickTime(double tick, double spb) const {
         if (clk.size() < 2) return tick * spb / 16.0;
         double mx = (double) (clk.size() - 1);
@@ -101,15 +89,15 @@ struct PlayerViewDisplay : TransparentWidget {
     std::string label;
     int nlanes = 0;
     bool demo = false;
-    int kind = 0;                       // 0 roll, 1 tracks/transport, 2 event log
+    int kind = 0;
     struct LogEv { float t; uint8_t lane, note, vel; };
-    std::vector<LogEv> allOn;           // every note-on, sorted by time
+    std::vector<LogEv> allOn;
     size_t logIdx = 0;
     double lastEl = -1.0;
     struct Line { double t; int lane, note, vel; };
     std::vector<Line> lines;
     float scrollOff = 0.f;
-    float lvl[16] = {0};                // smoothed activity per track (gentle pulse instead of a flash)
+    float lvl[16] = {0};
     int lastNote[16] = {60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60};
     double lastT = 0.0;
 
@@ -123,7 +111,7 @@ struct PlayerViewDisplay : TransparentWidget {
         for (int l = 0; l < 16; l++) {
             bool on = (act >> l) & 1u;
             float target = on ? 1.f : 0.f;
-            // quick follow of the gate, plus a sharper pulse on every new note or pitch change (even when legato)
+
             float tau = target > sm[l] ? 0.045f : 0.38f;
             sm[l] += (target - sm[l]) * (1.f - std::exp(-dt / tau));
             if (on && lk) {
@@ -150,7 +138,6 @@ struct PlayerViewDisplay : TransparentWidget {
         nvgText(a.vg, x, y, s.c_str(), nullptr);
     }
 
-    // rebuild the note lists whenever the Player's loaded files change (UI thread)
     void refresh(PlayerLink* lk) {
         uint32_t v = lk->version.load();
         if (v == seenVersion) return;
@@ -182,7 +169,7 @@ struct PlayerViewDisplay : TransparentWidget {
             for (int l = 0; l < 16; l++)
                 for (int n = 0; n < 128; n++)
                     if (open[l][n] >= 0.0 && l - 0 >= 0) {
-                        // the file's own lanes only: skip lanes that belong to another file
+
                         int fl = l - starts[i];
                         if (fl >= 0 && fl < s.lanes) lanes[l].notes.push_back({(float) open[l][n], (float) s.length, (uint8_t) n});
                     }
@@ -193,29 +180,28 @@ struct PlayerViewDisplay : TransparentWidget {
         seenVersion = v;
     }
 
-    // ---- geometry shared by drawing and clicking ----
     static constexpr float PAD = 4.f;
     float rollH() const { return box.size.y; }
     static constexpr float LOOP_Y = 31.f, LOOP_H = 10.f, BTN_Y = 44.f, BTN_H = 12.f, PRE_Y = 59.f, PRE_H = 13.f;
     static float loopX0() { return PAD + 30.f; }
     static float loopW(float W) { return W - PAD - 2.f - loopX0(); }
-    static constexpr int NBTN = 3, NPRE = 9, MAXLOOP = 128;       // loop length runs from 1 beat to 32 bars (128 beats)
+    static constexpr int NBTN = 3, NPRE = 9, MAXLOOP = 128;
     static float btnW(int i) { return i == 2 ? 32.f : 15.f; }
     static float preW(float W) { return (W - 2.f * PAD - 3.f * (NPRE - 1)) / (float) NPRE; }
     static float preX(float W, int i) { return PAD + (preW(W) + 3.f) * (float) i; }
     static int presetBeats(int i) { static const int v[NPRE] = {1, 2, 3, 4, 8, 16, 32, 64, 128}; return v[i]; }
-    static float btnX(float W, int i) {                // -  +  FULL, right-aligned
+    static float btnX(float W, int i) {
         float x = W - PAD - 2.f;
         for (int k = NBTN - 1; k >= i; k--) { x -= btnW(k); if (k > i) x -= 3.f; }
         return x;
     }
-    // loop strip drag state
+
     bool dragLoop = false, dragMoved = false; int anchorBar = 0; float dragX = 0.f;
-    int beatAtX(float x, int tb) const {                     // beat under x (0-based)
+    int beatAtX(float x, int tb) const {
         float bw = loopW(box.size.x) / (float) std::max(1, tb);
         return std::max(0, std::min(tb - 1, (int) std::floor((x - loopX0()) / bw)));
     }
-    int snapUnit(int tb) const { return loopW(box.size.x) / (float) std::max(1, tb) >= 4.f ? 1 : 4; }   // beats per drag step
+    int snapUnit(int tb) const { return loopW(box.size.x) / (float) std::max(1, tb) >= 4.f ? 1 : 4; }
     static void setLoop(PlayerLink* lk, int start, int len, int bt) {
         if (len <= 0) { lk->loopStart = 0; lk->loopLen = 0; return; }
         len = std::min(len, MAXLOOP);
@@ -223,7 +209,7 @@ struct PlayerViewDisplay : TransparentWidget {
         start = std::max(0, std::min(bt - 1, start)); len = std::max(1, std::min(len, bt - start));
         lk->loopStart = start; lk->loopLen = len;
     }
-    int lastLen = 4;                                   // last loop length chosen (beats): a click on the strip drops a loop of this size
+    int lastLen = 4;
     void applyLoop(PlayerLink* lk, int start, int len, int bt) {
         setLoop(lk, start, len, bt);
         int n = lk->loopLen.load();
@@ -243,26 +229,25 @@ struct PlayerViewDisplay : TransparentWidget {
         float gx = 16.f, rx = gx + 3.f, rw = W - rx - PAD;
         float top = PAD, avail = H - 2.f * PAD;
         float bh = avail / (float) vis.size();
-        // scrolling view: the playhead stays put and the music moves past it
+
         static const double ZB[4] = {2.0, 4.0, 8.0, 16.0};
-        double spb = clk.size() > 16 ? (clk.back() - clk.front()) * 16.0 / (double) (clk.size() - 1) : 240.0 / std::max(20.0, bpm);   // average seconds per bar
+        double spb = clk.size() > 16 ? (clk.back() - clk.front()) * 16.0 / (double) (clk.size() - 1) : 240.0 / std::max(20.0, bpm);
         int md = mode & 3;
         double lsT = 0.0, leT = 0.0;
         const bool loopOn = lk && lk->loopLen.load() > 0;
         if (loopOn) {
             lsT = tickTime(lk->loopStart.load() * 4.0, spb); leT = tickTime((lk->loopStart.load() + lk->loopLen.load()) * 4.0, spb);
-            while (md < 3 && leT - lsT > 0.84 * ZB[md] * spb) md++;      // zoom out far enough to show the whole loop
+            while (md < 3 && leT - lsT > 0.84 * ZB[md] * spb) md++;
         }
-        double win = ZB[md] * spb;                               // seconds across the roll
+        double win = ZB[md] * spb;
         double el = lk ? lk->elapsed.load() : 0.0;
-        double t0w = el - 0.2 * win;                              // playhead sits 20% in from the left
-        // a loop is set: hold the view still on it (when it fits) so the highlighted area shows where you picked it
+        double t0w = el - 0.2 * win;
+
         if (loopOn && leT - lsT <= 0.84 * win) t0w = lsT - 0.08 * win;
         double t1w = t0w + win;
-        double pps = rw / win;                                    // pixels per second
+        double pps = rw / win;
         float phx = rx + (float) ((el - t0w) * pps);
 
-        // bar grid, placed from the song's own clock
         long b0 = std::max(0L, (long) std::floor(t0w / spb) - 3);
         for (long bi = b0; bi < 4096; bi++) {
             double tb2 = tickTime((double) bi * 16.0, spb);
@@ -279,30 +264,29 @@ struct PlayerViewDisplay : TransparentWidget {
         for (size_t k = 0; k < vis.size(); k++) {
             int l = vis[k];
             float y0 = top + bh * (float) k;
-            const float lv = 0.f;           // no trigger flashing: the roll is a steady scrolling view
+            const float lv = 0.f;
             const bool mu = (muted >> l) & 1u;
-            // band background
+
             nvgBeginPath(a.vg); nvgRoundedRect(a.vg, rx, y0 + 0.5f, rw, bh - 1.f, 2.f);
-            nvgFillColor(a.vg, nvgLerpRGBA(nvgRGB(0x1a, 0x1a, 0x1c), PV_OFF, lv));   // POLISH LOOK: neutral lane well
+            nvgFillColor(a.vg, nvgLerpRGBA(nvgRGB(0x1a, 0x1a, 0x1c), PV_OFF, lv));
             nvgFill(a.vg);
-            // lane number
+
             char b[8]; snprintf(b, sizeof b, "%02d", l + 1);
-            {   const float nl = lvl[l];   // channel number badge: the only part that pulses (swells and fades with the track's activity)
+            {   const float nl = lvl[l];
                 float cy = y0 + bh * 0.5f, bwid = 14.f, bhei = std::min(12.f, bh - 2.f);
                 nvgBeginPath(a.vg); nvgRoundedRect(a.vg, gx - bwid - 1.f, cy - bhei * 0.5f, bwid, bhei, 3.f);
-                // POLISH LOOK: a filled grey badge that swells to orange while the lane plays (muted: dark), no outline
+
                 nvgFillColor(a.vg, mu ? pvGrey(0x1e) : nvgLerpRGBA(PV_OFF, pvAcc(), std::min(1.f, nl))); nvgFill(a.vg);
                 text(a, gx - bwid * 0.5f - 1.f, cy, b, 8.f, mu ? pvGrey(0x6e) : nl > 0.55f ? PV_INK : pvGrey(0xd6), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
             }
 
-            // notes
             const LaneData& ld = lanes[l];
             int range = ld.maxN - ld.minN + 1;
             float nh = std::min(6.f, std::max(1.2f, (bh - 3.f) / (float) range));
             float usable = bh - 3.f - nh;
             nvgSave(a.vg);
             nvgScissor(a.vg, rx, y0, rw, bh);
-            // POLISH LOOK: notes light grey, the note under the playhead orange (muted lane: dim)
+
             for (int pass = 0; pass < 2; pass++) {
                 nvgBeginPath(a.vg);
                 for (const auto& n : ld.notes) {
@@ -321,12 +305,11 @@ struct PlayerViewDisplay : TransparentWidget {
             nvgRestore(a.vg);
         }
 
-        // loop region: darken everything outside it and mark its ends
         if (lk && lk->loopLen.load() > 0) {
             double ls = lsT, le = leT;
             float xs = rx + (float) ((ls - t0w) * pps), xe = rx + (float) ((le - t0w) * pps);
             float cx0 = std::max(rx, std::min(rx + rw, xs)), cx1 = std::max(rx, std::min(rx + rw, xe));
-            if (cx1 > cx0) {                                   // the loop area itself: warm tint with a bright cap top and bottom
+            if (cx1 > cx0) {
                 nvgBeginPath(a.vg); nvgRect(a.vg, cx0, top, cx1 - cx0, avail);
                 nvgFillColor(a.vg, pvAcc(38)); nvgFill(a.vg);
                 nvgBeginPath(a.vg); nvgRect(a.vg, cx0, top, cx1 - cx0, 2.f); nvgRect(a.vg, cx0, top + avail - 2.f, cx1 - cx0, 2.f);
@@ -341,15 +324,14 @@ struct PlayerViewDisplay : TransparentWidget {
             if (xe >= rx && xe <= rx + rw) { nvgBeginPath(a.vg); nvgMoveTo(a.vg, xe, top); nvgLineTo(a.vg, xe, top + avail); nvgStroke(a.vg); }
         }
 
-        // fixed playhead
         nvgBeginPath(a.vg); nvgMoveTo(a.vg, phx, top); nvgLineTo(a.vg, phx, top + avail);
-        nvgStrokeWidth(a.vg, 1.2f); nvgStrokeColor(a.vg, pvGrey(0xff, 230)); nvgStroke(a.vg);   // POLISH LOOK: pale playhead
+        nvgStrokeWidth(a.vg, 1.2f); nvgStrokeColor(a.vg, pvGrey(0xff, 230)); nvgStroke(a.vg);
         char zb[16]; snprintf(zb, sizeof zb, "%d BARS", (int) ZB[md]);
         text(a, W - PAD - 2.f, top + 2.f, zb, 7.f, pvGrey(0x9a), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
     }
 
     void drawInfo(const DrawArgs& a, PlayerLink* lk, float W, float H) {
-        NVGcolor amb = pvGrey(0xd6), dim = pvGrey(0x9a);   // POLISH LOOK: values light grey, names mid grey
+        NVGcolor amb = pvGrey(0xd6), dim = pvGrey(0x9a);
         std::string lab = lk && !label.empty() ? label : "NO FILE";
         if (lab.size() > 44) lab = lab.substr(0, 43) + "~";
         text(a, PAD + 2.f, 3.f, lab, 11.f, amb, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
@@ -364,9 +346,8 @@ struct PlayerViewDisplay : TransparentWidget {
         snprintf(b, sizeof b, "%s  BAR %d/%d   %d:%02d", run ? "PLAY" : "STOP", bn, bt, (int) (el / 60.0), (int) std::fmod(el, 60.0));
         text(a, W - PAD - 2.f, 16.f, b, 10.f, run ? amb : dim, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
 
-        // ---- loop strip: drag across the song to loop it (snaps to bars, or beats when zoomed enough) ----
         {
-            int tb = std::max(4, bt * 4);                         // song length in beats
+            int tb = std::max(4, bt * 4);
             int ls = lk ? lk->loopStart.load() : 0, ll = lk ? lk->loopLen.load() : 0;
             bool act = ll > 0 && !(ls == 0 && ls + ll >= tb);
             float sx = loopX0(), sw = loopW(W), sy = LOOP_Y, sh = LOOP_H;
@@ -390,8 +371,7 @@ struct PlayerViewDisplay : TransparentWidget {
                 nvgBeginPath(a.vg); nvgMoveTo(a.vg, px, sy - 1.f); nvgLineTo(a.vg, px, sy + sh + 1.f);
                 nvgStrokeWidth(a.vg, 1.4f); nvgStrokeColor(a.vg, pvGrey(0xff, 240)); nvgStroke(a.vg);
             }
-            // (POLISH LOOK: no outline round the loop strip)
-            // readout and the quick buttons
+
             char lb[64];
             if (bt == 0) snprintf(lb, sizeof lb, "DRAG OVER THE SONG TO LOOP");
             else if (act) {
@@ -407,15 +387,15 @@ struct PlayerViewDisplay : TransparentWidget {
                 float bx = btnX(W, i), bwid = btnW(i);
                 bool on3 = (i == 2 && !act);
                 nvgBeginPath(a.vg); nvgRoundedRect(a.vg, bx, BTN_Y, bwid, BTN_H, 2.5f);
-                nvgFillColor(a.vg, on3 ? pvAcc() : PV_OFF); nvgFill(a.vg);   // POLISH LOOK: filled, no outline
+                nvgFillColor(a.vg, on3 ? pvAcc() : PV_OFF); nvgFill(a.vg);
                 text(a, bx + bwid * 0.5f, BTN_Y + BTN_H * 0.5f, bn2[i], 8.f, on3 ? PV_INK : amb, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
             }
-            // one-tap lengths: 1, 2, 3 beats, then 1 bar and up
+
             static const char* pl[NPRE] = {"1 BEAT", "2 BEATS", "3 BEATS", "1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS", "32 BARS"};
             for (int i = 0; i < NPRE; i++) {
                 float px2 = preX(W, i), pw = preW(W);
                 bool cur = act && ll == presetBeats(i);
-                // COLOUR PASS (Dec 18 2026, Nick): the lengths on the yellow -> red ramp (soft wash; the current one bright)
+
                 NVGcolor rc = nztRampCol(i / float(NPRE - 1));
                 nvgBeginPath(a.vg); nvgRoundedRect(a.vg, px2, PRE_Y, pw, PRE_H, 2.5f);
                 nvgFillColor(a.vg, cur ? nvgLerpRGBA(rc, nvgRGB(0xff, 0xff, 0xff), 0.15f) : nvgLerpRGBA(nvgRGB(0x2e, 0x2e, 0x30), rc, 0.28f)); nvgFill(a.vg);
@@ -423,15 +403,14 @@ struct PlayerViewDisplay : TransparentWidget {
             }
         }
 
-        // track chips: 8 x 2
         float cw = (W - 2.f * PAD) / 8.f, ch = 24.f, y0 = H - 2.f * ch - PAD - 2.f;
         for (int l = 0; l < 16; l++) {
-            const float lv = std::min(1.f, lvl[l]);   // POLISH LOOK: a playing lane's chip turns orange
+            const float lv = std::min(1.f, lvl[l]);
             float x = PAD + cw * (float) (l % 8), y = y0 + ch * (float) (l / 8);
             bool used = lanes[l].has;
             bool hid = (hidden >> l) & 1u;
             bool mu = used && (((lk ? lk->muteMask.load() : 0u) >> l) & 1u);
-            // COLOUR PASS (Dec 18 2026, Nick): each track in its bank colour (01-08, 09-16): a soft wash, bright while it plays
+
             NVGcolor tc = nztBankCol(l % 8);
             NVGcolor soft = nvgLerpRGBA(nvgRGB(0x2e, 0x2e, 0x30), tc, 0.28f), hot = nvgLerpRGBA(tc, nvgRGB(0xff, 0xff, 0xff), 0.15f);
             nvgBeginPath(a.vg); nvgRoundedRect(a.vg, x + 1.f, y + 1.f, cw - 2.f, ch - 2.f, 2.5f);
@@ -456,17 +435,17 @@ struct PlayerViewDisplay : TransparentWidget {
     void drawLayer(const DrawArgs& a, int layer) override {
         if (layer != 1) return;
         float W = box.size.x, H = box.size.y;
-        nvgBeginPath(a.vg); nvgRoundedRect(a.vg, 0, 0, W, H, 3.f); nvgFillColor(a.vg, PV_DISP); nvgFill(a.vg);   // POLISH LOOK: neutral
+        nvgBeginPath(a.vg); nvgRoundedRect(a.vg, 0, 0, W, H, 3.f); nvgFillColor(a.vg, PV_DISP); nvgFill(a.vg);
         PlayerLink* lk = module ? module->link() : nullptr;
         smooth(lk);
         if (lk) refresh(lk);
         else if (module) { seenVersion = 0xffffffffu; for (auto& l : lanes) { l.notes.clear(); l.has = false; } label.clear(); }
         if (isRoll) drawRoll(a, lk, W, H); else drawInfo(a, lk, W, H);
-        // (POLISH LOOK: no outline)
+
     }
 
     bool isRoll = true;
-    PlayerViewDisplay* peer = nullptr;       // the other display, so the roll sees mode / hidden changes
+    PlayerViewDisplay* peer = nullptr;
 
     void onButton(const event::Button& e) override {
         if (e.action != GLFW_PRESS) return;
@@ -481,7 +460,7 @@ struct PlayerViewDisplay : TransparentWidget {
         PlayerLink* lk = module ? module->link() : nullptr;
         float W = box.size.x, H = box.size.y;
         int bt = lk ? lk->barsTotal.load() : 0;
-        // loop strip and quick buttons
+
         int tb = bt * 4;
         if (lk && bt > 0) {
             bool inStrip = e.pos.x >= loopX0() && e.pos.x <= loopX0() + loopW(W) && e.pos.y >= LOOP_Y - 2.f && e.pos.y <= LOOP_Y + LOOP_H + 2.f;
@@ -491,20 +470,20 @@ struct PlayerViewDisplay : TransparentWidget {
                     int u = snapUnit(tb);
                     anchorBar = beatAtX(e.pos.x, tb) / u * u; dragX = e.pos.x; dragLoop = true; dragMoved = false;
                     int len = std::max(1, std::min(std::min(lastLen, MAXLOOP), tb));
-                    applyLoop(lk, std::min(beatAtX(e.pos.x, tb) / len * len, tb - len), len, tb);      // click = loop here, same length as last time, in step
+                    applyLoop(lk, std::min(beatAtX(e.pos.x, tb) / len * len, tb - len), len, tb);
                     e.consume(this); return;
                 }
             }
             int ls = lk->loopStart.load(), ll = lk->loopLen.load();
             bool act = ll > 0 && !(ls == 0 && ls + ll >= tb);
-            int ns = act ? ls : std::max(0, std::min(tb - 1, (lk->barNow.load() - 1) * 4));   // no loop yet: start at the playing bar
+            int ns = act ? ls : std::max(0, std::min(tb - 1, (lk->barNow.load() - 1) * 4));
             if (e.button == GLFW_MOUSE_BUTTON_LEFT && e.pos.y >= BTN_Y && e.pos.y <= BTN_Y + BTN_H) {
                 for (int i = 0; i < NBTN; i++) {
                     if (e.pos.x < btnX(W, i) || e.pos.x > btnX(W, i) + btnW(i)) continue;
                     int cur = act ? ll : std::min(tb, 4), nl = cur;
-                    if (i == 2) nl = 0;                                  // FULL
-                    else if (i == 0) nl = std::max(1, cur - 1);          // one beat shorter
-                    else nl = std::min(MAXLOOP, std::min(tb, cur + 1));  // one beat longer
+                    if (i == 2) nl = 0;
+                    else if (i == 0) nl = std::max(1, cur - 1);
+                    else nl = std::min(MAXLOOP, std::min(tb, cur + 1));
                     if (nl > 0 && ns + nl > tb) ns = std::max(0, tb - nl);
                     applyLoop(lk, ns, nl, tb);
                     e.consume(this); return;
@@ -514,14 +493,14 @@ struct PlayerViewDisplay : TransparentWidget {
                 for (int i = 0; i < NPRE; i++) {
                     if (e.pos.x < preX(W, i) || e.pos.x > preX(W, i) + preW(W)) continue;
                     int nl = std::min(presetBeats(i), tb);
-                    if (act && ll == nl) nl = 0;                         // tap the lit one again to clear the loop
+                    if (act && ll == nl) nl = 0;
                     if (nl > 0 && ns + nl > tb) ns = std::max(0, tb - nl);
                     applyLoop(lk, ns, nl, tb);
                     e.consume(this); return;
                 }
             }
         }
-        // track chips: click = mute, shift-click = solo, right-click = hide in the roll
+
         float cw = (W - 2.f * PAD) / 8.f, ch = 24.f, y0 = H - 2.f * ch - PAD - 2.f;
         int col = (int) ((e.pos.x - PAD) / cw), row = (int) ((e.pos.y - y0) / ch);
         if (e.pos.x < PAD || col < 0 || col > 7 || row < 0 || row > 1) return;
@@ -534,21 +513,21 @@ struct PlayerViewDisplay : TransparentWidget {
                 uint32_t used = 0;
                 for (int k = 0; k < 16; k++) if (roll->lanes[k].has) used |= 1u << k;
                 uint32_t others = used & ~(1u << l);
-                lk->muteMask = (lk->muteMask.load() == others) ? 0u : others;      // again = unsolo
+                lk->muteMask = (lk->muteMask.load() == others) ? 0u : others;
             } else {
                 lk->muteMask ^= (1u << l);
             }
         } else return;
         e.consume(this);
     }
-    // wheel over the loop strip: change the length one beat at a time, shift-wheel slides the loop a beat
+
     void onHoverScroll(const event::HoverScroll& e) override {
         if (isRoll || !module) return;
         PlayerLink* lk = module->link();
         int bt = lk ? lk->barsTotal.load() : 0, tb = bt * 4;
         float W = box.size.x;
         if (!lk || bt <= 0 || e.pos.x < loopX0() || e.pos.x > loopX0() + loopW(W) || e.pos.y < LOOP_Y - 3.f || e.pos.y > LOOP_Y + LOOP_H + 3.f) return;
-        int step = e.scrollDelta.y > 0 ? -1 : 1;                  // wheel up = longer
+        int step = e.scrollDelta.y > 0 ? -1 : 1;
         int ls = lk->loopStart.load(), ll = lk->loopLen.load();
         bool act = ll > 0 && !(ls == 0 && ls + ll >= tb);
         if (!act) { int b0 = std::max(0, std::min(tb - 1, (lk->barNow.load() - 1) * 4)); applyLoop(lk, b0, std::min(4, tb - b0), tb); }
@@ -571,7 +550,7 @@ struct PlayerViewDisplay : TransparentWidget {
         dragX += e.mouseDelta.x / getAbsoluteZoom();
         int u = snapUnit(tb);
         int c = beatAtX(dragX, tb) / u * u;
-        if (!dragMoved && c == anchorBar) return;                  // not left the first cell yet: keep the click's loop
+        if (!dragMoved && c == anchorBar) return;
         dragMoved = true;
         int st = std::min(anchorBar, c), len = std::abs(c - anchorBar) + u;
         if (len > MAXLOOP) { len = MAXLOOP; st = c < anchorBar ? anchorBar + u - MAXLOOP : anchorBar; }
@@ -584,7 +563,6 @@ struct PlayerViewDisplay : TransparentWidget {
     }
 };
 
-// out-of-class definitions (C++11 needs them when a static constexpr is bound to a reference, e.g. by std::min)
 constexpr float PlayerViewDisplay::PAD;
 constexpr int PlayerViewDisplay::NBTN;
 constexpr int PlayerViewDisplay::NPRE;
@@ -596,18 +574,16 @@ constexpr float PlayerViewDisplay::LOOP_H;
 constexpr float PlayerViewDisplay::BTN_Y;
 constexpr float PlayerViewDisplay::BTN_H;
 
-// ---------------------------------------------------------------------------
 struct SynTHBloKPlayerViewWidget : ModuleWidget {
     SynTHBloKPlayerViewWidget(SynTHBloKPlayerView* module) {
         setModule(module);
         setPanel(APP->window->loadSvg(asset::plugin(pluginInstance, "res/SynTHBloKPlayerView.svg")));
         using namespace rack::componentlibrary;
 
-        // Panel polish (Nov 29 2026): VCV screw spots + NoiZee ToYz lettering on the bottom rail
         addStdScrews(this);
         addNztFooter(this);
-        addLightSwap(this, "res/SynTHBloKPlayerView.svg");   // LIGHT PANEL (Dec 5 2026): the menu's light face
-        addChild(PVTitle::create("MIDI +", "EXPANSION MODULE"));   // POLISH LOOK: the one-line header title (was in the SVG)
+        addLightSwap(this, "res/SynTHBloKPlayerView.svg");
+        addChild(PVTitle::create("MIDI +", "EXPANSION MODULE"));
 
         auto* roll = new PlayerViewDisplay();
         roll->module = module; roll->isRoll = true;
@@ -622,9 +598,9 @@ struct SynTHBloKPlayerViewWidget : ModuleWidget {
         addChild(info);
         roll->peer = info;
     }
-    // Panel polish (Nov 29 2026): the mouse help that was printed on the panel lives here now
+
     void appendContextMenu(Menu* menu) override {
-        addLightMenu(menu, module);   // LIGHT PANEL (Dec 5 2026)
+        addLightMenu(menu, module);
         menu->addChild(new MenuSeparator);
         menu->addChild(createMenuLabel("Mouse wheel on the roll: zoom"));
         menu->addChild(createMenuLabel("Track chip: click = mute, shift-click = solo, right-click = hide"));
