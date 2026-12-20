@@ -8,9 +8,60 @@ A free VCV Rack 2 module by **NoiZee ToyZ**, part of **[SynTHBloK](https://githu
 
 <img src="images/Player.png" height="380" alt="Player Plus in VCV Rack"> <img src="images/PlayerView.png" height="380" alt="MIDI + Expansion in VCV Rack">
 
-A MIDI file player with sixteen track outputs, each with pitch, gate and velocity. Load files by drag and drop, from the load button, or from a watched folder, and click any track row on the display to choose which output a file goes to. Run, reset and clock in, track and loop progress bars, and sync outs for the 16th clock, reset and end.
+**PLAYER PLUS** plays MIDI files on 16 track outputs. **MIDI +** is its display: a piano roll that also sets loops.
 
-MIDI + Expansion: Snap it to the right of the Player Plus and it shows what the Player is playing. A scrolling piano roll draws every track in its own colour with a playhead, and click it to zoom between 2, 4, 8 and 16 bars. Track chips show which of the sixteen tracks are active: click one to mute it, Shift-click to solo it, right-click to hide it in the roll. The channel numbers pulse gently with each note, and a transport readout shows bar, tempo and time with a progress bar.
+## First patch
+
+1. Drop a MIDI file on the module, or click **LOAD**.
+2. Patch track 1's **PITCH** and **GATE** to a synth, and do the same for the other tracks.
+3. Press **RUN**.
+4. For the piano roll, add **MIDI +** and place it right against Player Plus, on its right side.
+
+## Loading files
+
+| Control | What it does |
+|---|---|
+| **LOAD**, **OPEN MIDI** | Choose a file |
+| A track row on the screen | Click to load a file starting at that track output, so several files can play together. Right-click to remove it. |
+| **WATCH** | Watches a folder and loads each new MIDI file that appears there. Press again to stop. |
+| **CLEAR** | Unloads everything |
+
+Drop several files at once and they go on the next free tracks.
+
+## Transport
+
+| Control | What it does |
+|---|---|
+| **RUN** | Start and stop |
+| **RESET** | Back to the beginning |
+| **LOOP** | Repeats at the end |
+| **BPM** | Tempo. It starts at the file's own tempo. |
+| **TRANS** | Moves every track up or down, up to 24 semitones |
+
+## Jacks
+
+| Jack | What it does |
+|---|---|
+| **RUN** (in) | A trigger starts or stops |
+| **RST** | A trigger goes back to the beginning |
+| **CLK** (in) | Follows your clock instead of the BPM knob |
+| **CLK** (out) | Clock for your other modules |
+| **RESET** (out) | A pulse when the song restarts |
+| **END** | A pulse at the end of the song |
+| **PITCH**, **GATE**, **VEL** | For each of the 16 tracks: note, gate, and velocity from 0 to 10 V |
+
+Right-click to set the pulses per beat for the clock in and out. Both start at 1/16 notes. **Auto-play new files** starts a new file as soon as WATCH loads it.
+
+## MIDI + Expansion
+
+| Part | What it does |
+|---|---|
+| **MIDI ROLL** | The notes, with a playhead. Scroll to zoom, or click to step through the zoom sizes. |
+| **LOOP** bar | Drag over the song to loop that part. Right-click it to play the whole song again. |
+| **1 BEAT** to **32 BARS** | Loops that length from where the song is playing. Click it again to stop the loop. |
+| **-**, **+** | Make the loop a beat shorter or longer |
+| **FULL** | Plays the whole song |
+| **01** to **16** | Click to mute a track, shift-click to solo it, right-click to hide it from the roll |
 
 ## In this repo
 
