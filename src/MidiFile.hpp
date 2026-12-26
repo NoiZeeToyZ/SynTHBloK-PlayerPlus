@@ -19,6 +19,7 @@ struct MidiSong {
     std::vector<MidiNoteEvt> ev;
     std::vector<double>      clock;
     std::vector<std::string> laneNames;
+    std::vector<uint8_t>     laneDrum;
     int    lanes  = 0;
     double length = 0.0;
     double bpm    = 120.0;
@@ -131,6 +132,9 @@ inline bool parseMidi(const uint8_t* data, size_t len, MidiSong& out, std::strin
     if (keys.size() > 16) { out.warn = "More than 16 tracks, extra ones ignored"; keys.resize(16); }
     out.lanes = (int) keys.size();
     for (auto& k : keys) {
+        bool dr = k.ch == 9;
+        if (k.track >= 0) { dr = true; for (auto& n : tracks[k.track].notes) if (n.ch != 9) { dr = false; break; } }
+        out.laneDrum.push_back(dr ? 1 : 0);
         if (k.track >= 0) {
             std::string nm = tracks[k.track].name;
             if (nm.empty()) nm = "Track " + std::to_string(k.track + 1);
@@ -180,6 +184,195 @@ inline bool parseMidi(const uint8_t* data, size_t len, MidiSong& out, std::strin
 
     out.ppq = ppq;
     return true;
+}
+
+namespace detail {
+inline const char* drumName(int n) {
+    switch (n) {
+        case 35: return "KICK B";
+        case 36: return "KICK";
+        case 37: return "RIM";
+        case 38: return "SNARE";
+        case 40: return "SNARE B";
+        case 39: return "CLAP";
+        case 42: return "CL HAT";
+        case 44: return "PED HAT";
+        case 46: return "OP HAT";
+        case 41: return "TOM FLR";
+        case 43: return "TOM LO";
+        case 45: return "TOM MID";
+        case 47: return "TOM MD2";
+        case 48: return "TOM HI";
+        case 50: return "TOM HI2";
+        case 49: return "CRASH";
+        case 57: return "CRASH 2";
+        case 52: return "CHINA";
+        case 55: return "SPLASH";
+        case 51: return "RIDE";
+        case 53: return "RIDE BL";
+        case 59: return "RIDE 2";
+        case 54: return "TAMB";
+        case 56: return "COWBELL";
+        case 75: return "CLAVE";
+        default: return nullptr;
+    }
+}
+inline int drumFamily(int n) {
+    switch (n) {
+        case 35: case 36: return 0;
+        case 38: case 40: return 1;
+        case 37: case 39: return 2;
+        case 42: case 44: return 3;
+        case 46: return 4;
+        case 41: case 43: case 45: case 47: case 48: case 50: return 5;
+        case 49: case 51: case 52: case 53: case 55: case 57: case 59: return 6;
+        default: return 7;
+    }
+}
+inline const char* familyName(int f) {
+    static const char* nm[8] = {"KICK", "SNARE", "RIM CLAP", "CL HAT", "OP HAT", "TOMS", "CYMBAL", "PERC"};
+    return nm[f & 7];
+}
+inline std::string shortName(const std::string& s, size_t k) {
+    std::string w;
+    for (char c : s) { if (c == ' ' || c == '_') { if (!w.empty()) break; continue; } w += c; }
+    if (w.empty()) w = s;
+    if (w.size() > k) w = w.substr(0, k);
+    return w;
+}
+}
+
+inline bool spreadSong(MidiSong& s, int maxRows = 16) {
+    using namespace detail;
+    int L = s.lanes;
+    if (L <= 0 || s.ev.empty()) return false;
+    if ((int) s.laneDrum.size() < L) s.laneDrum.resize(L, 0);
+    std::vector<int> voiceOf(s.ev.size(), 0), voices(L, 1);
+    std::vector<int> drumNotes[16];
+    for (int l = 0; l < L && l < 16; l++) {
+        if (s.laneDrum[l]) {
+            bool seen[128] = {false};
+            for (auto& e : s.ev) if (e.lane == l && e.on) seen[e.note & 127] = true;
+            for (int n = 0; n < 128; n++) if (seen[n]) drumNotes[l].push_back(n);
+            continue;
+        }
+        std::vector<int> act;
+        std::vector<double> actT;
+        std::vector<int> actV;
+        int top = 1;
+        for (size_t i = 0; i < s.ev.size(); i++) {
+            const auto& e = s.ev[i];
+            if (e.lane != l) continue;
+            if (e.on) {
+                int v = 0;
+                bool chord = false;
+                for (size_t k = 0; k < act.size(); k++) if (e.t - actT[k] < 0.03) chord = true;
+                if (chord) {
+                    bool used[8] = {false};
+                    for (size_t k = 0; k < act.size(); k++) if (actV[k] < 8) used[actV[k]] = true;
+                    v = 0; while (v < 7 && used[v]) v++;
+                }
+                act.push_back(e.note); actT.push_back(e.t); actV.push_back(v);
+                voiceOf[i] = v; top = std::max(top, v + 1);
+            } else {
+                int v = 0;
+                for (size_t k = 0; k < act.size(); k++) if (act[k] == e.note) {
+                    v = actV[k]; act.erase(act.begin() + k); actT.erase(actT.begin() + k); actV.erase(actV.begin() + k); break;
+                }
+                voiceOf[i] = v;
+            }
+        }
+        voices[l] = top;
+    }
+    for (int level = 0; level < 3; level++) {
+        for (int pass = 0; pass < 64; pass++) {
+            std::vector<std::pair<std::string, std::vector<int>>> rows;
+            std::vector<int> rowOf(L * 136, -1);
+            auto key = [&](int l, int sub) { return l * 136 + sub; };
+            int drumRowStart = -1;
+            int famRow[8], noteRow[128];
+            for (int k = 0; k < 8; k++) famRow[k] = -1;
+            for (int k = 0; k < 128; k++) noteRow[k] = -1;
+            for (int l = 0; l < L && l < 16; l++) {
+                std::string nm = l < (int) s.laneNames.size() ? s.laneNames[l] : "";
+                if (s.laneDrum[l]) {
+                    if (level > 0 && drumRowStart < 0) {
+                        std::vector<int> all;
+                        bool seen[128] = {false};
+                        for (int q = 0; q < L && q < 16; q++) if (s.laneDrum[q]) for (int n : drumNotes[q]) if (!seen[n]) { seen[n] = true; all.push_back(n); }
+                        std::sort(all.begin(), all.end(), [](int a, int b) { return drumFamily(a) != drumFamily(b) ? drumFamily(a) < drumFamily(b) : a > b; });
+                        drumRowStart = (int) rows.size();
+                        for (int n : all) {
+                            if (level == 1) {
+                                const char* dn = drumName(n);
+                                noteRow[n] = (int) rows.size();
+                                rows.push_back({dn ? std::string(dn) : "DRUM " + std::to_string(n), {}});
+                            } else {
+                                int f = drumFamily(n);
+                                if (famRow[f] < 0) { famRow[f] = (int) rows.size(); rows.push_back({familyName(f), {}}); }
+                            }
+                        }
+                    }
+                    std::vector<int> ord = drumNotes[l];
+                    std::stable_sort(ord.begin(), ord.end(), [](int a, int b) { return drumFamily(a) < drumFamily(b); });
+                    for (int n : ord) {
+                        int r = -1;
+                        if (level == 0) {
+                            const char* dn = drumName(n);
+                            std::string rn = shortName(nm, 3) + " " + (dn ? std::string(dn) : "N" + std::to_string(n));
+                            r = (int) rows.size(); rows.push_back({rn, {}});
+                        } else if (level == 1) {
+                            if (noteRow[n] < 0) {
+                                const char* dn = drumName(n);
+                                noteRow[n] = (int) rows.size();
+                                rows.push_back({dn ? std::string(dn) : "DRUM " + std::to_string(n), {}});
+                            }
+                            r = noteRow[n];
+                        } else {
+                            int f = drumFamily(n);
+                            if (famRow[f] < 0) { famRow[f] = (int) rows.size(); rows.push_back({familyName(f), {}}); }
+                            r = famRow[f];
+                        }
+                        if (drumRowStart < 0) drumRowStart = r;
+                        rowOf[key(l, 8 + n)] = r;
+                    }
+                } else {
+                    int V = voices[l];
+                    for (int v = 0; v < V; v++) {
+                        std::string rn = V > 1 ? shortName(nm, 6) + " " + std::to_string(v + 1) : nm;
+                        rowOf[key(l, v)] = (int) rows.size();
+                        rows.push_back({rn, {}});
+                    }
+                }
+            }
+            if ((int) rows.size() > maxRows && level < 2) break;
+            if ((int) rows.size() > maxRows) {
+                int best = -1;
+                for (int l = 0; l < L; l++) if (!s.laneDrum[l] && voices[l] > 1 && (best < 0 || voices[l] > voices[best])) best = l;
+                if (best >= 0) { voices[best]--; continue; }
+            }
+            if ((int) rows.size() <= L && level == 0) return false;
+            std::vector<MidiNoteEvt> out;
+            out.reserve(s.ev.size());
+            for (size_t i = 0; i < s.ev.size(); i++) {
+                MidiNoteEvt e = s.ev[i];
+                int l = e.lane;
+                int r = s.laneDrum[l] ? rowOf[key(l, 8 + (e.note & 127))] : rowOf[key(l, std::min(voiceOf[i], voices[l] - 1))];
+                if (r < 0 || r >= maxRows) continue;
+                e.lane = (uint8_t) r;
+                out.push_back(e);
+            }
+            int n = std::min((int) rows.size(), maxRows);
+            if ((int) rows.size() > maxRows) s.warn = "More than 16 parts, extra ones dropped";
+            s.ev.swap(out);
+            s.lanes = n;
+            s.laneNames.clear();
+            for (int k = 0; k < n; k++) s.laneNames.push_back(rows[k].first);
+            s.laneDrum.assign(n, 0);
+            return true;
+        }
+    }
+    return false;
 }
 
 }

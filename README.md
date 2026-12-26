@@ -3,7 +3,7 @@
 A free VCV Rack 2 module by **NoiZee ToyZ**, part of **[SynTHBloK](https://github.com/NoiZeeToyZ/SynTHBloK)**.
 
 > **To use it, install SynTHBloK.** This repo shows the module's code, pictures and history. The module itself ships
-> in SynTHBloK 2.4.1, the one free plugin with all 31 NoiZee ToyZ modules, so it never shows up twice in your rack.
+> in SynTHBloK 2.4.3, the one free plugin with all 31 NoiZee ToyZ modules, so it never shows up twice in your rack.
 > In VCV Rack: **Library**, search **SynTHBloK**, **Add**. Or download it from the [SynTHBloK releases](https://github.com/NoiZeeToyZ/SynTHBloK/releases).
 
 <img src="images/Player.png" height="380" alt="Player Plus in VCV Rack"> <img src="images/PlayerView.png" height="380" alt="MIDI + Expansion in VCV Rack">
@@ -27,6 +27,18 @@ A free VCV Rack 2 module by **NoiZee ToyZ**, part of **[SynTHBloK](https://githu
 | **CLEAR** | Unloads everything |
 
 Drop several files at once and they go on the next free tracks.
+
+## Running a script
+
+PLAYER PLUS can run a Python script that writes MIDI, and load the result by itself.
+
+1. Copy the script.
+2. Click **PASTE SCRIPT**. The screen switches to its **SCRIPT** tab.
+3. Click **RUN SCRIPT**. The new tracks are loaded, and the screen says how many tracks and notes it made.
+
+The script runs inside the module, with no access to your files or the internet. One that takes too long is stopped. Your script is saved with the patch. Click **MIDI** or **SCRIPT** at the top of the screen to switch tabs, and scroll to read the script.
+
+Right-click, **Script: each instrument on its own row**, to choose whether each instrument gets its own track output.
 
 ## Transport
 
@@ -56,7 +68,7 @@ Right-click to set the pulses per beat for the clock in and out. Both start at 1
 
 | Part | What it does |
 |---|---|
-| **MIDI ROLL** | The notes, with a playhead. Scroll to zoom, or click to step through the zoom sizes. |
+| Piano roll | The notes, with a playhead. Scroll to zoom, or click to step through the zoom sizes. |
 | **LOOP** bar | Drag over the song to loop that part. Right-click it to play the whole song again. |
 | **1 BEAT** to **32 BARS** | Loops that length from where the song is playing. Click it again to stop the loop. |
 | **-**, **+** | Make the loop a beat shorter or longer |
@@ -65,13 +77,19 @@ Right-click to set the pulses per beat for the clock in and out. Both start at 1
 
 ## In this repo
 
-Modules: **Player Plus**, **MIDI + Expansion**. Code as in SynTHBloK 2.4.1:
+Modules: **Player Plus**, **MIDI + Expansion**. Code as in SynTHBloK 2.4.3:
 
 - [`src/BoldFont.hpp`](src/BoldFont.hpp)
 - [`src/JackRings.hpp`](src/JackRings.hpp)
 - [`src/MidiFile.hpp`](src/MidiFile.hpp)
+- [`src/MixLook.hpp`](src/MixLook.hpp)
 - [`src/NztGrayKnob.hpp`](src/NztGrayKnob.hpp)
+- [`src/NztLook.hpp`](src/NztLook.hpp)
+- [`src/NztSafeBox.h`](src/NztSafeBox.h)
+- [`src/NztSoftKey.hpp`](src/NztSoftKey.hpp)
 - [`src/NztTitleFont.hpp`](src/NztTitleFont.hpp)
+- [`src/NztWordKey.hpp`](src/NztWordKey.hpp)
+- [`src/OledUi.hpp`](src/OledUi.hpp)
 - [`src/PlayerLink.hpp`](src/PlayerLink.hpp)
 - [`src/SynTHBloKPlayer.cpp`](src/SynTHBloKPlayer.cpp)
 - [`src/SynTHBloKPlayerView.cpp`](src/SynTHBloKPlayerView.cpp)

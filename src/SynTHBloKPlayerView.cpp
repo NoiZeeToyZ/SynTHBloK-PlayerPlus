@@ -1,6 +1,8 @@
 #include "plugin.hpp"
 #include "BoldFont.hpp"
 #include "PlayerLink.hpp"
+#include "OledUi.hpp"
+#include "NztSoftKey.hpp"
 #include "SynTHBloKPlayerView_layout.hpp"
 #include <cmath>
 #include <cstdio>
@@ -48,10 +50,11 @@ struct SynTHBloKPlayerView : Module {
 
 #undef nvgFillColor
 #undef nvgStrokeColor
+#include "MixLook.hpp"
 namespace {
 inline NVGcolor pvGrey(int v, int a = 255) { return nvgRGBA(v, v, v, a); }
 inline NVGcolor pvAcc(int a = 255) { return nvgRGBA(0xff, 0x7a, 0x00, a); }
-const NVGcolor PV_DISP = nvgRGB(0x0f, 0x0f, 0x10), PV_OFF = nvgRGB(0x2c, 0x2c, 0x2e), PV_INK = nvgRGBA(20, 10, 2, 255);
+const NVGcolor PV_DISP = nvgRGB(0x08, 0x08, 0x08), PV_OFF = nvgRGB(0x2c, 0x2c, 0x2e), PV_INK = nvgRGBA(20, 10, 2, 255);
 
 struct PVTitle : TransparentWidget {
     const char* name = "";
@@ -68,10 +71,13 @@ struct PVTitle : TransparentWidget {
 };
 }
 
+static inline NVGcolor pvTrk(int l) { return nztRampCol((float) (l & 15) / 15.f); }
+
 struct PlayerViewDisplay : TransparentWidget {
     SynTHBloKPlayerView* module = nullptr;
     std::shared_ptr<window::Font> font;
-    int mode = 1;
+    float zoomBars = 4.f;
+    double zoomT = -10.0;
     uint32_t hidden = 0;
     uint32_t seenVersion = 0xffffffffu;
     LaneData lanes[16];
@@ -133,7 +139,7 @@ struct PlayerViewDisplay : TransparentWidget {
         if (!font) return;
         nvgFontFaceId(a.vg, font->handle);
         nvgFontSize(a.vg, size);
-        nvgFillColor(a.vg, c);
+        nvgFillColor(a.vg, c.r == c.g && c.g == c.b && c.r > 0.55f ? nvgRGB(0xe6, 0xe6, 0xe6) : c);
         nvgTextAlign(a.vg, align);
         nvgText(a.vg, x, y, s.c_str(), nullptr);
     }
@@ -230,16 +236,15 @@ struct PlayerViewDisplay : TransparentWidget {
         float top = PAD, avail = H - 2.f * PAD;
         float bh = avail / (float) vis.size();
 
-        static const double ZB[4] = {2.0, 4.0, 8.0, 16.0};
         double spb = clk.size() > 16 ? (clk.back() - clk.front()) * 16.0 / (double) (clk.size() - 1) : 240.0 / std::max(20.0, bpm);
-        int md = mode & 3;
+        double zb = std::max(1.0, std::min(64.0, (double) zoomBars));
         double lsT = 0.0, leT = 0.0;
         const bool loopOn = lk && lk->loopLen.load() > 0;
         if (loopOn) {
             lsT = tickTime(lk->loopStart.load() * 4.0, spb); leT = tickTime((lk->loopStart.load() + lk->loopLen.load()) * 4.0, spb);
-            while (md < 3 && leT - lsT > 0.84 * ZB[md] * spb) md++;
+            while (zb < 64.0 && leT - lsT > 0.84 * zb * spb) zb = std::min(64.0, zb * 2.0);
         }
-        double win = ZB[md] * spb;
+        double win = zb * spb;
         double el = lk ? lk->elapsed.load() : 0.0;
         double t0w = el - 0.2 * win;
 
@@ -276,8 +281,9 @@ struct PlayerViewDisplay : TransparentWidget {
                 float cy = y0 + bh * 0.5f, bwid = 14.f, bhei = std::min(12.f, bh - 2.f);
                 nvgBeginPath(a.vg); nvgRoundedRect(a.vg, gx - bwid - 1.f, cy - bhei * 0.5f, bwid, bhei, 3.f);
 
-                nvgFillColor(a.vg, mu ? pvGrey(0x1e) : nvgLerpRGBA(PV_OFF, pvAcc(), std::min(1.f, nl))); nvgFill(a.vg);
-                text(a, gx - bwid * 0.5f - 1.f, cy, b, 8.f, mu ? pvGrey(0x6e) : nl > 0.55f ? PV_INK : pvGrey(0xd6), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+                NVGcolor tcb = pvTrk(l);
+                nvgFillColor(a.vg, mu ? pvGrey(0x1e) : nvgLerpRGBA(nvgLerpRGBA(PV_OFF, tcb, 0.35f), nvgLerpRGBA(tcb, nvgRGB(0xff, 0xff, 0xff), 0.1f), std::min(1.f, nl))); nvgFill(a.vg);
+                text(a, gx - bwid * 0.5f - 1.f, cy, b, 8.f, mu ? pvGrey(0x6e) : nl > 0.55f ? PV_INK : nvgLerpRGBA(tcb, nvgRGB(0xff, 0xff, 0xff), 0.25f), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
             }
 
             const LaneData& ld = lanes[l];
@@ -299,7 +305,8 @@ struct PlayerViewDisplay : TransparentWidget {
                     float yy = range > 1 ? y0 + 1.5f + usable * (float) (ld.maxN - n.note) / (float) (range - 1) : y0 + bh * 0.5f - nh * 0.5f;
                     nvgRect(a.vg, x0, yy, w, nh);
                 }
-                nvgFillColor(a.vg, pass == 1 ? pvAcc() : mu ? pvGrey(0xd6, 55) : pvGrey(0xd6, (int) (200 + 55 * lv)));
+                NVGcolor tcn = pvTrk(l);
+                nvgFillColor(a.vg, pass == 1 ? nvgLerpRGBA(tcn, nvgRGB(0xff, 0xff, 0xff), 0.4f) : mu ? pvGrey(0xd6, 55) : nvgLerpRGBA(nvgRGB(0x3a, 0x3a, 0x3c), tcn, 0.8f + 0.2f * lv));
                 nvgFill(a.vg);
             }
             nvgRestore(a.vg);
@@ -326,8 +333,11 @@ struct PlayerViewDisplay : TransparentWidget {
 
         nvgBeginPath(a.vg); nvgMoveTo(a.vg, phx, top); nvgLineTo(a.vg, phx, top + avail);
         nvgStrokeWidth(a.vg, 1.2f); nvgStrokeColor(a.vg, pvGrey(0xff, 230)); nvgStroke(a.vg);
-        char zb[16]; snprintf(zb, sizeof zb, "%d BARS", (int) ZB[md]);
-        text(a, W - PAD - 2.f, top + 2.f, zb, 7.f, pvGrey(0x9a), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+        char zt[16];
+        if (std::fabs(zb - std::round(zb)) < 0.05) snprintf(zt, sizeof zt, "%d BAR%s", (int) std::round(zb), std::round(zb) == 1.0 ? "" : "S");
+        else snprintf(zt, sizeof zt, "%.1f BARS", zb);
+        float zf = std::max(0.f, std::min(1.f, (float) (2.0 - (system::getTime() - zoomT))));
+        text(a, W - PAD - 2.f, top + 2.f, zt, zf > 0.f ? 9.f : 7.f, nvgLerpRGBA(pvGrey(0x9a), pvGrey(0xff), zf), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
     }
 
     void drawInfo(const DrawArgs& a, PlayerLink* lk, float W, float H) {
@@ -386,7 +396,7 @@ struct PlayerViewDisplay : TransparentWidget {
             for (int i = 0; i < NBTN; i++) {
                 float bx = btnX(W, i), bwid = btnW(i);
                 bool on3 = (i == 2 && !act);
-                nvgBeginPath(a.vg); nvgRoundedRect(a.vg, bx, BTN_Y, bwid, BTN_H, 2.5f);
+                nvgBeginPath(a.vg); nvgRect(a.vg, bx, BTN_Y, bwid, BTN_H);
                 nvgFillColor(a.vg, on3 ? pvAcc() : PV_OFF); nvgFill(a.vg);
                 text(a, bx + bwid * 0.5f, BTN_Y + BTN_H * 0.5f, bn2[i], 8.f, on3 ? PV_INK : amb, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
             }
@@ -397,7 +407,7 @@ struct PlayerViewDisplay : TransparentWidget {
                 bool cur = act && ll == presetBeats(i);
 
                 NVGcolor rc = nztRampCol(i / float(NPRE - 1));
-                nvgBeginPath(a.vg); nvgRoundedRect(a.vg, px2, PRE_Y, pw, PRE_H, 2.5f);
+                nvgBeginPath(a.vg); nvgRect(a.vg, px2, PRE_Y, pw, PRE_H);
                 nvgFillColor(a.vg, cur ? nvgLerpRGBA(rc, nvgRGB(0xff, 0xff, 0xff), 0.15f) : nvgLerpRGBA(nvgRGB(0x2e, 0x2e, 0x30), rc, 0.28f)); nvgFill(a.vg);
                 text(a, px2 + pw * 0.5f, PRE_Y + PRE_H * 0.5f, pl[i], 7.f, cur ? (i < 4 ? PV_INK : nvgRGB(0xff, 0xf4, 0xe8)) : nvgLerpRGBA(rc, nvgRGB(0xff, 0xff, 0xff), 0.2f), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
             }
@@ -411,9 +421,9 @@ struct PlayerViewDisplay : TransparentWidget {
             bool hid = (hidden >> l) & 1u;
             bool mu = used && (((lk ? lk->muteMask.load() : 0u) >> l) & 1u);
 
-            NVGcolor tc = nztBankCol(l % 8);
+            NVGcolor tc = pvTrk(l);
             NVGcolor soft = nvgLerpRGBA(nvgRGB(0x2e, 0x2e, 0x30), tc, 0.28f), hot = nvgLerpRGBA(tc, nvgRGB(0xff, 0xff, 0xff), 0.15f);
-            nvgBeginPath(a.vg); nvgRoundedRect(a.vg, x + 1.f, y + 1.f, cw - 2.f, ch - 2.f, 2.5f);
+            nvgBeginPath(a.vg); nvgRect(a.vg, x + 1.f, y + 1.f, cw - 2.f, ch - 2.f);
             nvgFillColor(a.vg, mu ? pvGrey(0x1e) : used && !hid ? nvgLerpRGBA(soft, hot, lv) : PV_OFF);
             nvgFill(a.vg);
             const bool inkOn = used && !mu && !hid && lv > 0.55f;
@@ -435,7 +445,6 @@ struct PlayerViewDisplay : TransparentWidget {
     void drawLayer(const DrawArgs& a, int layer) override {
         if (layer != 1) return;
         float W = box.size.x, H = box.size.y;
-        nvgBeginPath(a.vg); nvgRoundedRect(a.vg, 0, 0, W, H, 3.f); nvgFillColor(a.vg, PV_DISP); nvgFill(a.vg);
         PlayerLink* lk = module ? module->link() : nullptr;
         smooth(lk);
         if (lk) refresh(lk);
@@ -453,7 +462,10 @@ struct PlayerViewDisplay : TransparentWidget {
         if (!roll) return;
         if (isRoll) {
             if (e.button != GLFW_MOUSE_BUTTON_LEFT) return;
-            roll->mode = (roll->mode + 1) % 4;
+            static const float ZP[5] = {2.f, 4.f, 8.f, 16.f, 32.f};
+            float nz = ZP[0];
+            for (float z : ZP) if (z > roll->zoomBars + 0.01f) { nz = z; break; }
+            roll->zoomBars = nz; roll->zoomT = system::getTime();
             e.consume(this);
             return;
         }
@@ -522,7 +534,14 @@ struct PlayerViewDisplay : TransparentWidget {
     }
 
     void onHoverScroll(const event::HoverScroll& e) override {
-        if (isRoll || !module) return;
+        if (isRoll) {
+            if (e.scrollDelta.y == 0.f) return;
+            zoomBars = std::max(1.f, std::min(64.f, zoomBars * (e.scrollDelta.y > 0 ? 0.8f : 1.25f)));
+            zoomT = system::getTime();
+            e.consume(this);
+            return;
+        }
+        if (!module) return;
         PlayerLink* lk = module->link();
         int bt = lk ? lk->barsTotal.load() : 0, tb = bt * 4;
         float W = box.size.x;
@@ -574,6 +593,19 @@ constexpr float PlayerViewDisplay::LOOP_H;
 constexpr float PlayerViewDisplay::BTN_Y;
 constexpr float PlayerViewDisplay::BTN_H;
 
+struct PVScreen : widget::Widget {
+    void drawLayer(const DrawArgs& args, int layer) override {
+        NztKeepDark keepDark;
+        if (layer == 1) {
+            nvgBeginPath(args.vg);
+            nvgRoundedRect(args.vg, 0.f, 0.f, box.size.x, box.size.y, 2.f);
+            nvgFillColor(args.vg, PV_DISP);
+            nvgFill(args.vg);
+        }
+        widget::Widget::drawLayer(args, layer);
+    }
+};
+
 struct SynTHBloKPlayerViewWidget : ModuleWidget {
     SynTHBloKPlayerViewWidget(SynTHBloKPlayerView* module) {
         setModule(module);
@@ -585,24 +617,29 @@ struct SynTHBloKPlayerViewWidget : ModuleWidget {
         addLightSwap(this, "res/SynTHBloKPlayerView.svg");
         addChild(PVTitle::create("MIDI +", "EXPANSION MODULE"));
 
+        auto* screen = new PVScreen;
+        screen->box.pos = mm2px(Vec(PVL::D1[0], PVL::D1[1]));
+        screen->box.size = mm2px(Vec(PVL::D1[2], PVL::D2[1] + PVL::D2[3] - PVL::D1[1]));
+
         auto* roll = new PlayerViewDisplay();
         roll->module = module; roll->isRoll = true;
-        roll->box.pos = mm2px(Vec(PVL::D1[0], PVL::D1[1]));
+        roll->box.pos = Vec(0.f, 0.f);
         roll->box.size = mm2px(Vec(PVL::D1[2], PVL::D1[3]));
-        addChild(roll);
+        screen->addChild(roll);
 
         auto* info = new PlayerViewDisplay();
         info->module = module; info->isRoll = false; info->peer = roll;
-        info->box.pos = mm2px(Vec(PVL::D2[0], PVL::D2[1]));
+        info->box.pos = mm2px(Vec(PVL::D2[0] - PVL::D1[0], PVL::D2[1] - PVL::D1[1]));
         info->box.size = mm2px(Vec(PVL::D2[2], PVL::D2[3]));
-        addChild(info);
+        screen->addChild(info);
+        mixlook::fsAddScreen(this, screen);
         roll->peer = info;
     }
 
     void appendContextMenu(Menu* menu) override {
         addLightMenu(menu, module);
         menu->addChild(new MenuSeparator);
-        menu->addChild(createMenuLabel("Mouse wheel on the roll: zoom"));
+        menu->addChild(createMenuLabel("NOTES: mouse wheel = zoom 1-64 bars, click = 2/4/8/16/32 bars"));
         menu->addChild(createMenuLabel("Track chip: click = mute, shift-click = solo, right-click = hide"));
         menu->addChild(createMenuLabel("LOOP: drag the bar or tap a length"));
     }
